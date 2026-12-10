@@ -1,0 +1,33 @@
+# Environment files (KHONG duoc commit khoa bi mat / MoMo sandbox)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Frontend (Node / Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.log
+npm-debug.log*
+
+# Backend (PHP / Laravel)
+backend/vendor/
+backend/storage/app/gcn/*.pdf
+backend/storage/logs/*.log
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/bootstrap/cache/*.php
+backend/.phpunit.result.cache
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

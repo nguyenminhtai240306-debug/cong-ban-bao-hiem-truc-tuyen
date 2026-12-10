@@ -1,0 +1,17 @@
+body{margin:0;background:#F4F3F1}
+a{color:#B8430F}a:hover{color:#9A370B}
+.card{background:#FFFFFF;border:1px solid #E7E4E0;border-radius:12px;box-sizing:border-box}
+.ct{font-family:Montserrat,Arial,sans-serif;font-weight:700;font-size:16px;color:#2F2E33;margin:0}
+.sub{font-size:13px;color:#6B6B6B;margin:2px 0 0}
+.btn-o{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:8px;background:#FFFFFF;color:#3F3E43;border:1px solid #D6D3CF;font-family:inherit;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer;box-sizing:border-box}
+.in{min-height:40px;box-sizing:border-box;padding:0 12px;border:1px solid #D6D3CF;border-radius:8px;font-family:inherit;font-size:14px;color:#2F2E33;background:#FFFFFF}
+.chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.ok{background:#E6F4EC;color:#17663A}.wait{background:#FFF3D6;color:#6B4500}.bad{background:#FDE8E6;color:#A8251B}.muted{background:#EFEDEA;color:#57555A}.info{background:#E7EFFA;color:#1D4F91}
+.kl{font-size:13px;color:#6B6B6B;margin:0}
+.kv{font-family:Montserrat,Arial,sans-serif;font-weight:700;font-size:26px;color:#2F2E33;margin:6px 0 4px;line-height:1.2}
+.up{font-size:13px;color:#17663A;margin:0}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{text-align:left;font-weight:600;color:#6B6B6B;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:10px 14px;border-bottom:1px solid #E7E4E0;background:#FAF9F7;white-space:nowrap}
+.tbl td{padding:12px 14px;border-bottom:1px solid #EFEDEA;color:#3F3E43;white-space:nowrap}
+.lg{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#3F3E43}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block}
