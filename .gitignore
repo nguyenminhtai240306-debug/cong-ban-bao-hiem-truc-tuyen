@@ -18,6 +18,7 @@ npm-debug.log*
 
 # Backend (PHP / Laravel)
 backend/vendor/
+backend/database/database.sqlite
 backend/storage/app/gcn/*.pdf
 backend/storage/logs/*.log
 backend/storage/framework/cache/*

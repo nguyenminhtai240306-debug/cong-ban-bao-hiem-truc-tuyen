@@ -1,6 +1,7 @@
 # Cổng Bán Bảo Hiểm Trực Tuyến (Bảo Hiểm ABC)
 
 Dự án đồ án thực tập
+
 ## Cấu trúc thư mục
 
 ```text
@@ -20,10 +21,31 @@ npm install
 npm run dev
 ```
 
-Sau đó mở trình duyệt tại `http://localhost:5173` (tự động chuyển vào `/TrangChu`).
+Sau đó mở trình duyệt tại `http://localhost:5173`
 
 - Nhóm khách hàng (`KH1`–`KH6`): `/TrangChu`, `/TinhPhi`, `/DatMua`, `/KetQua`, `/TraCuu`, `/TaiKhoan`
 - Nhóm quản trị (`QT1`–`QT7`): `/admin` (`/AdminDashboard`), `/AdminDonHang`, `/AdminChiTietDon`, `/AdminDoiSoat`, `/AdminBieuPhi`, `/AdminNoiDung`, `/AdminBaoCao`
+
+## Tài khoản thử (cho 3 vai trò)
+
+| Vai trò | Email | Mật khẩu | Ghi chú |
+|---|---|---|---|
+| **Khách vãng lai** | *(Không cần đăng nhập)* | — | Xem sản phẩm, tính phí, tra cứu GCN |
+| **Khách hàng 1** | `minhkhoa@example.com` | `Customer@123456` | Có sẵn 1 hợp đồng mẫu `ABC-XM-27-000142` |
+| **Khách hàng 2** | `khachhang2@example.com` | `Customer@123456` | Dùng kiểm tra phân quyền tách biệt hợp đồng |
+| **Quản trị viên** | `admin@baohiem-abc.local` | `Admin@123456` | Truy cập `/admin` quản lý đơn, biểu phí, cấu hình |
+
+## Chạy nhanh bằng Docker
+
+```bash
+cp backend/.env.example backend/.env
+docker compose up -d --build
+```
+
+- Trang khách hàng: `http://localhost:5173/TrangChu`
+- Trang quản trị: `http://localhost:5173/admin`
+- Backend API: `http://localhost:8000/api/health`
+- Hộp thư giả Mailpit: `http://localhost:8025`
 
 ## Tài liệu chi tiết
 

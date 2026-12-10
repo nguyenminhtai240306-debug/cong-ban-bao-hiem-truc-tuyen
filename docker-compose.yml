@@ -4,7 +4,8 @@ services:
     volumes:
       - "./backend:/var/www"
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
 
   web:
     image: nginx:1.27
@@ -22,7 +23,10 @@ services:
     volumes:
       - "./backend:/var/www"
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
+      app:
+        condition: service_started
 
   scheduler:
     build: ./backend
@@ -30,7 +34,10 @@ services:
     volumes:
       - "./backend:/var/www"
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
+      app:
+        condition: service_started
 
   frontend:
     image: node:20
@@ -40,6 +47,7 @@ services:
       - "5173:5173"
     volumes:
       - "./frontend:/app"
+      - "/app/node_modules"
 
   mysql:
     image: mysql:8.0
@@ -50,6 +58,11 @@ services:
       MYSQL_ROOT_PASSWORD: secret
     volumes:
       - "dbdata:/var/lib/mysql"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-psecret"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
 
   mailpit:
     image: axllent/mailpit
