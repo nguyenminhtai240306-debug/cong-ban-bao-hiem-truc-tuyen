@@ -1,7 +1,6 @@
 # Cổng Bán Bảo Hiểm Trực Tuyến (Bảo Hiểm ABC)
 
-Dự án đồ án tốt nghiệp: **Xây dựng cổng bán bảo hiểm trực tuyến tích hợp thanh toán điện tử và cấp giấy chứng nhận điện tử có mã QR**.
-
+Dự án đồ án thực tập
 ## Cấu trúc thư mục
 
 ```text
