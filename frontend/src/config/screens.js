@@ -7,6 +7,8 @@ export const SCREEN_ORDER = [
   'KetQua',
   'TraCuu',
   'TaiKhoan',
+  'DangNhap',
+  'DangKy',
   'AdminDashboard',
   'AdminDonHang',
   'AdminChiTietDon',
@@ -23,6 +25,7 @@ export const SCREEN_META = {
     label: 'Trang chủ',
     group: 'kh',
     ext: false,
+    access: 'public',
     desc: 'Tính phí nhanh, mua trong 3 bước, tra cứu GCN, câu hỏi thường gặp'
   },
   TinhPhi: {
@@ -31,6 +34,7 @@ export const SCREEN_META = {
     label: 'Tính phí xe máy',
     group: 'kh',
     ext: false,
+    access: 'public',
     desc: 'Chọn loại xe và thời hạn; chi tiết phí, VAT'
   },
   DatMua: {
@@ -39,6 +43,7 @@ export const SCREEN_META = {
     label: 'Thông tin và thanh toán',
     group: 'kh',
     ext: false,
+    access: 'auth',
     desc: 'Thông tin chủ xe, chọn cách thanh toán, đồng ý quy tắc'
   },
   KetQua: {
@@ -47,6 +52,7 @@ export const SCREEN_META = {
     label: 'Thanh toán thành công',
     group: 'kh',
     ext: false,
+    access: 'auth',
     desc: 'Kết quả thanh toán, xem trước GCN có mã QR, tải PDF'
   },
   TraCuu: {
@@ -55,6 +61,7 @@ export const SCREEN_META = {
     label: 'Tra cứu GCN',
     group: 'kh',
     ext: false,
+    access: 'public',
     desc: 'Tra theo số GCN hoặc mã QR; trạng thái hiệu lực'
   },
   TaiKhoan: {
@@ -63,7 +70,26 @@ export const SCREEN_META = {
     label: 'Hợp đồng của tôi',
     group: 'kh',
     ext: false,
+    access: 'auth',
     desc: 'Danh sách hợp đồng, tải lại GCN'
+  },
+  DangNhap: {
+    title: 'Đăng nhập',
+    code: 'AUTH',
+    label: 'Đăng nhập',
+    group: 'kh',
+    ext: false,
+    access: 'public',
+    desc: 'Đăng nhập tài khoản Bảo hiểm ABC'
+  },
+  DangKy: {
+    title: 'Đăng ký tài khoản',
+    code: 'AUTH',
+    label: 'Đăng ký',
+    group: 'kh',
+    ext: false,
+    access: 'public',
+    desc: 'Tạo tài khoản khách hàng mới'
   },
   AdminDashboard: {
     title: 'Dashboard tổng quan',
@@ -71,6 +97,7 @@ export const SCREEN_META = {
     label: 'Dashboard',
     group: 'qt',
     ext: false,
+    access: 'admin',
     desc: 'Số đơn, doanh thu theo ngày, đơn mới nhất'
   },
   AdminDonHang: {
@@ -79,6 +106,7 @@ export const SCREEN_META = {
     label: 'Đơn hàng',
     group: 'qt',
     ext: false,
+    access: 'admin',
     desc: 'Lọc theo trạng thái, tìm kiếm đơn'
   },
   AdminChiTietDon: {
@@ -87,6 +115,7 @@ export const SCREEN_META = {
     label: 'Chi tiết đơn',
     group: 'qt',
     ext: false,
+    access: 'admin',
     desc: 'Thông tin đơn, nhật ký thanh toán, gửi lại GCN'
   },
   AdminDoiSoat: {
@@ -95,6 +124,7 @@ export const SCREEN_META = {
     label: 'Đối soát thanh toán',
     group: 'qt',
     ext: true,
+    access: 'admin',
     desc: 'Kết quả đối soát theo ngày, giao dịch lệch'
   },
   AdminBieuPhi: {
@@ -103,6 +133,7 @@ export const SCREEN_META = {
     label: 'Sản phẩm và biểu phí',
     group: 'qt',
     ext: false,
+    access: 'admin',
     desc: 'Sửa bảng phí theo loại xe và VAT'
   },
   AdminNoiDung: {
@@ -111,6 +142,7 @@ export const SCREEN_META = {
     label: 'Nội dung (CMS)',
     group: 'qt',
     ext: true,
+    access: 'admin',
     desc: 'Sửa nội dung trang sản phẩm, banner'
   },
   AdminBaoCao: {
@@ -119,6 +151,7 @@ export const SCREEN_META = {
     label: 'Thống kê và báo cáo',
     group: 'qt',
     ext: true,
+    access: 'admin',
     desc: 'Doanh thu theo tháng, so sánh theo sản phẩm'
   }
 };

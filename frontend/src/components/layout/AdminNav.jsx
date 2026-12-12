@@ -1,4 +1,11 @@
 import React from 'react';
+import { useAuth } from '../../context/AuthContext';
+
+function getInitials(name) {
+  if (!name) return 'QA';
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] || '') + (parts[parts.length - 1]?.[0] || '')).toUpperCase() || 'QA';
+}
 
 const ICONS = {
   dash: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
@@ -57,6 +64,16 @@ const GROUPS = [
 ];
 
 export default function AdminNav({ active = 'dashboard' }) {
+  const { user, logout } = useAuth();
+  const displayName = user?.name || 'Phạm Quốc Anh';
+
+  const handleLogout = async (e) => {
+    e.preventDefault();
+    await logout();
+    window.history.pushState(null, '', '/DangNhap');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
   return (
     <nav
       aria-label="Menu quản trị"
@@ -139,12 +156,20 @@ export default function AdminNav({ active = 'dashboard' }) {
 
       <div style={{ marginTop: 'auto', display: 'flex', gap: '10px', alignItems: 'center', padding: '14px 8px 0', borderTop: '1px solid #403E45' }}>
         <span style={{ width: '34px', height: '34px', borderRadius: '50%', background: '#F4763F', color: '#2B2A2F', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '13px' }}>
-          QA
+          {getInitials(displayName)}
         </span>
-        <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
-          <span style={{ color: '#FFFFFF', fontSize: '14px', fontWeight: 600 }}>Phạm Quốc Anh</span>
+        <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3, flex: '1 1 auto', minWidth: 0 }}>
+          <span style={{ color: '#FFFFFF', fontSize: '14px', fontWeight: 600 }}>{displayName}</span>
           <span style={{ fontSize: '12px', color: '#B9B6B2' }}>Quản trị viên</span>
         </span>
+        <a
+          href="/DangNhap"
+          onClick={handleLogout}
+          title="Đăng xuất"
+          style={{ color: '#B9B6B2', fontSize: '12px', textDecoration: 'none', fontWeight: 500, whiteSpace: 'nowrap' }}
+        >
+          Thoát
+        </a>
       </div>
     </nav>
   );

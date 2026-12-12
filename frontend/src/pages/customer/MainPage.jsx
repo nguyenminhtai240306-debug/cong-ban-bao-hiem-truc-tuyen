@@ -1,11 +1,11 @@
 import React from 'react';
-import SiteHeader from '../../components/layout/SiteHeader';
-import SiteFooter from '../../components/layout/SiteFooter';
+import Header from '../../components/layout/Header';
+import Footer from '../../components/layout/Footer';
 
 export default function MainPage() {
   return (
     <div style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', fontSize: '16px', lineHeight: 1.6, background: '#FFFFFF' }}>
-      <SiteHeader active="home" />
+      <Header active="home" />
 
       <section style={{ background: '#FFF6F0' }}>
         <div className="wrap" style={{ display: 'flex', flexWrap: 'wrap', gap: '48px', alignItems: 'center', paddingTop: '64px', paddingBottom: '72px' }}>
@@ -227,7 +227,7 @@ export default function MainPage() {
         </div>
       </section>
 
-      <SiteFooter />
+      <Footer />
     </div>
   );
 }

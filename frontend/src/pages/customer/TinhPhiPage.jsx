@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import SiteHeader from '../../components/layout/SiteHeader';
-import SiteFooter from '../../components/layout/SiteFooter';
+import Header from '../../components/layout/Header';
+import Footer from '../../components/layout/Footer';
 
 const VEHICLE_TYPES = [
   { label: 'Xe mô tô 2 bánh trên 50 cc', note: 'Phổ biến nhất', price: 60000 },
@@ -23,7 +23,7 @@ export default function TinhPhiPage() {
 
   return (
     <div style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', fontSize: '16px', lineHeight: 1.6, background: '#FFFFFF' }}>
-      <SiteHeader active="xe" />
+      <Header active="xe" />
 
       <section style={{ background: '#FFF6F0' }}>
         <div className="wrap" style={{ paddingTop: '28px', paddingBottom: '40px' }}>
@@ -225,7 +225,7 @@ export default function TinhPhiPage() {
         </div>
       </section>
 
-      <SiteFooter />
+      <Footer />
     </div>
   );
 }
