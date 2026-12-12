@@ -1,13 +1,15 @@
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { DEFAULT_SCREEN, SCREEN_META } from './config/screens';
+import { useAuth } from './context/AuthContext';
 
-// Customer pages (KH1–KH6)
+// Customer pages (KH1–KH6 + Auth)
 import MainPage from './pages/customer/MainPage';
 import TinhPhiPage from './pages/customer/TinhPhiPage';
 import DatMuaPage from './pages/customer/DatMuaPage';
 import KetQuaPage from './pages/customer/KetQuaPage';
 import TraCuuPage from './pages/customer/TraCuuPage';
 import TaiKhoanPage from './pages/customer/TaiKhoanPage';
+import AuthPage from './pages/customer/AuthPage';
 
 // Admin pages (QT1–QT7)
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
@@ -25,6 +27,7 @@ import datMuaCss from './styles/customer/DatMua.css?raw';
 import ketQuaCss from './styles/customer/KetQua.css?raw';
 import traCuuCss from './styles/customer/TraCuu.css?raw';
 import taiKhoanCss from './styles/customer/TaiKhoan.css?raw';
+import authCss from './styles/customer/Auth.css?raw';
 import adminDashboardCss from './styles/admin/AdminDashboard.css?raw';
 import adminDonHangCss from './styles/admin/AdminDonHang.css?raw';
 import adminChiTietDonCss from './styles/admin/AdminChiTietDon.css?raw';
@@ -40,6 +43,8 @@ const SCREEN_REGISTRY = {
   KetQua: { Component: KetQuaPage, css: ketQuaCss },
   TraCuu: { Component: TraCuuPage, css: traCuuCss },
   TaiKhoan: { Component: TaiKhoanPage, css: taiKhoanCss },
+  DangNhap: { Component: (props) => <AuthPage {...props} initialMode="login" />, css: authCss },
+  DangKy: { Component: (props) => <AuthPage {...props} initialMode="register" />, css: authCss },
   AdminDashboard: { Component: AdminDashboardPage, css: adminDashboardCss },
   AdminDonHang: { Component: AdminDonHangPage, css: adminDonHangCss },
   AdminChiTietDon: { Component: AdminChiTietDonPage, css: adminChiTietDonCss },
@@ -49,16 +54,20 @@ const SCREEN_REGISTRY = {
   AdminBaoCao: { Component: AdminBaoCaoPage, css: adminBaoCaoCss }
 };
 
-function resolveRoute(pathname, hash) {
+function resolveRoute(pathname, search, hash) {
+  const cleanSearch = search || '';
+
   // Support legacy hash routes like #/Main, #/Main/hoi-dap, #/TinhPhi
   const hashMatch = (hash || '').match(/^#\/([A-Za-z0-9_]+)(?:\/(.+))?$/);
   if (hashMatch) {
     let key = hashMatch[1];
     if (key === 'Main') key = DEFAULT_SCREEN;
     if (key.toLowerCase() === 'admin') key = 'AdminDashboard';
+    if (key.toLowerCase() === 'login' || key.toLowerCase() === 'dangnhap') key = 'DangNhap';
+    if (key.toLowerCase() === 'register' || key.toLowerCase() === 'dangky') key = 'DangKy';
     const anchor = hashMatch[2] ? decodeURIComponent(hashMatch[2]) : null;
     if (SCREEN_META[key]) {
-      return { name: key, anchor, canonicalUrl: `/${key}${anchor ? `#${anchor}` : ''}` };
+      return { name: key, anchor, canonicalUrl: `/${key}${cleanSearch}${anchor ? `#${anchor}` : ''}` };
     }
   }
 
@@ -71,28 +80,48 @@ function resolveRoute(pathname, hash) {
     anchor = decodeURIComponent(hash.slice(1));
   }
 
-  if (key === 'Main' || key.toLowerCase() === 'trangchu') key = DEFAULT_SCREEN;
-  if (key.toLowerCase() === 'admin') key = 'AdminDashboard';
+  const lower = key.toLowerCase();
+  if (key === 'Main' || lower === 'trangchu') key = DEFAULT_SCREEN;
+  if (lower === 'admin') key = 'AdminDashboard';
+  if (lower === 'login' || lower === 'dangnhap') key = 'DangNhap';
+  if (lower === 'register' || lower === 'dangky') key = 'DangKy';
 
   if (!SCREEN_META[key]) {
     key = DEFAULT_SCREEN;
     anchor = null;
   }
 
-  return { name: key, anchor, canonicalUrl: `/${key}${anchor ? `#${anchor}` : ''}` };
+  return { name: key, anchor, canonicalUrl: `/${key}${cleanSearch}${anchor ? `#${anchor}` : ''}` };
 }
 
 function getCurrentRoute() {
-  return resolveRoute(window.location.pathname, window.location.hash);
+  return resolveRoute(window.location.pathname, window.location.search, window.location.hash);
 }
 
 export default function App() {
+  const { loading, isAuthenticated, isAdmin } = useAuth();
   const [routeState, setRouteState] = useState(getCurrentRoute);
+
+  const navigate = useCallback((targetUrl, options = {}) => {
+    const [pathAndSearch, hashPart] = targetUrl.split('#');
+    const [pathPart, searchPart] = pathAndSearch.split('?');
+    const resolved = resolveRoute(
+      pathPart || '/',
+      searchPart ? `?${searchPart}` : '',
+      hashPart ? `#${hashPart}` : ''
+    );
+    if (options.replace) {
+      window.history.replaceState(null, '', resolved.canonicalUrl);
+    } else {
+      window.history.pushState(null, '', resolved.canonicalUrl);
+    }
+    setRouteState({ ...resolved, _ts: Date.now() });
+  }, []);
 
   useEffect(() => {
     const syncRoute = () => {
       const next = getCurrentRoute();
-      const currentFull = `${window.location.pathname}${window.location.hash}`;
+      const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       if (currentFull !== next.canonicalUrl) {
         window.history.replaceState(null, '', next.canonicalUrl);
       }
@@ -120,7 +149,6 @@ export default function App() {
             return;
           }
 
-          // In-page anchor link like #san-pham
           if (href.startsWith('#') && !href.startsWith('#/')) {
             e.preventDefault();
             const target = document.getElementById(href.slice(1));
@@ -128,15 +156,15 @@ export default function App() {
             return;
           }
 
-          // Internal route link (/TrangChu, /TinhPhi, /TrangChu#hoi-dap, or legacy #/...)
           if (href.startsWith('/') || href.startsWith('#/')) {
             e.preventDefault();
-            const url = href.startsWith('#/')
-              ? resolveRoute('/', href)
-              : resolveRoute(href.split('#')[0], href.includes('#') ? `#${href.split('#')[1]}` : '');
-
-            window.history.pushState(null, '', url.canonicalUrl);
-            setRouteState({ ...url, _ts: Date.now() });
+            if (href.startsWith('#/')) {
+              const url = resolveRoute('/', '', href);
+              window.history.pushState(null, '', url.canonicalUrl);
+              setRouteState({ ...url, _ts: Date.now() });
+            } else {
+              navigate(href);
+            }
             return;
           }
           return;
@@ -153,7 +181,27 @@ export default function App() {
       window.removeEventListener('hashchange', onHashChange);
       document.removeEventListener('click', onDocClick);
     };
-  }, []);
+  }, [navigate]);
+
+  // Route guard theo 3 vai tro (Guest / Customer / Admin)
+  const meta = SCREEN_META[routeState.name] || SCREEN_META[DEFAULT_SCREEN];
+  const requiresAuth = meta.access === 'auth' || meta.access === 'admin';
+  const requiresAdmin = meta.access === 'admin';
+
+  useEffect(() => {
+    if (loading) return;
+
+    if (requiresAuth && !isAuthenticated) {
+      const target = encodeURIComponent(`/${routeState.name}`);
+      const reason = requiresAdmin ? 'admin_required' : 'auth_required';
+      navigate(`/DangNhap?redirect=${target}&reason=${reason}`, { replace: true });
+      return;
+    }
+
+    if (requiresAdmin && isAuthenticated && !isAdmin) {
+      navigate('/TaiKhoan', { replace: true });
+    }
+  }, [loading, requiresAuth, requiresAdmin, isAuthenticated, isAdmin, routeState.name, navigate]);
 
   const activeEntry = SCREEN_REGISTRY[routeState.name] || SCREEN_REGISTRY[DEFAULT_SCREEN];
   const ActiveScreen = activeEntry.Component;
@@ -166,10 +214,8 @@ export default function App() {
       document.head.appendChild(styleEl);
     }
     styleEl.textContent = activeEntry.css;
-
-    const meta = SCREEN_META[routeState.name] || SCREEN_META[DEFAULT_SCREEN];
     document.title = `${meta.title} – Bảo hiểm ABC`;
-  }, [routeState.name, activeEntry.css]);
+  }, [routeState.name, activeEntry.css, meta.title]);
 
   useEffect(() => {
     if (routeState.anchor) {
@@ -182,5 +228,13 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [routeState]);
 
-  return <ActiveScreen />;
+  if (requiresAuth && (loading || !isAuthenticated || (requiresAdmin && !isAdmin))) {
+    return (
+      <div style={{ fontFamily: 'Roboto, Arial, sans-serif', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F5F5F5', color: '#3F3E43' }}>
+        Đang kiểm tra phiên đăng nhập...
+      </div>
+    );
+  }
+
+  return <ActiveScreen navigate={navigate} />;
 }

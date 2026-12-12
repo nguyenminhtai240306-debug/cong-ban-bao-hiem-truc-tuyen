@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import SiteHeader from '../../components/layout/SiteHeader';
-import SiteFooter from '../../components/layout/SiteFooter';
+import Header from '../../components/layout/Header';
+import Footer from '../../components/layout/Footer';
 
 const MODES = [
   { label: 'Số giấy chứng nhận', placeholder: 'Ví dụ: ABC-XM-27-000142', value: 'ABC-XM-27-000142' },
@@ -20,7 +20,7 @@ export default function TraCuuPage() {
 
   return (
     <div style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', fontSize: '16px', lineHeight: 1.6, background: '#FFFFFF' }}>
-      <SiteHeader active="tracuu" />
+      <Header active="tracuu" />
 
       <section style={{ background: '#FFF6F0' }}>
         <div className="wrap" style={{ paddingTop: '48px', paddingBottom: '56px', maxWidth: '880px' }}>
@@ -160,7 +160,7 @@ export default function TraCuuPage() {
         </div>
       </section>
 
-      <SiteFooter />
+      <Footer />
     </div>
   );
 }

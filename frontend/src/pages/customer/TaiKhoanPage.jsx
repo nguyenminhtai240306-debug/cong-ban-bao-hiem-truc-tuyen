@@ -1,6 +1,13 @@
 import React from 'react';
-import SiteHeader from '../../components/layout/SiteHeader';
-import SiteFooter from '../../components/layout/SiteFooter';
+import Header from '../../components/layout/Header';
+import Footer from '../../components/layout/Footer';
+import { useAuth } from '../../context/AuthContext';
+
+function getInitials(name) {
+  if (!name) return 'KH';
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] || '') + (parts[parts.length - 1]?.[0] || '')).toUpperCase() || 'KH';
+}
 
 const BIKE_ICON =
   'M5.5 20.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM18.5 20.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5.5 17h6l3-6h-4M15 6h3l2.2 7M9 11h3';
@@ -54,20 +61,34 @@ const CONTRACTS = [
   }
 ];
 
-export default function TaiKhoanPage() {
+export default function TaiKhoanPage({ navigate }) {
+  const { user, logout } = useAuth();
+  const displayName = user?.name || 'Lê Minh Khoa';
+  const displayEmail = user?.email || 'minhkhoa@example.com';
+
+  const handleLogout = async (e) => {
+    e.preventDefault();
+    await logout();
+    if (navigate) {
+      navigate('/TrangChu', { replace: true });
+    } else {
+      window.location.href = '/TrangChu';
+    }
+  };
+
   return (
     <div style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', fontSize: '16px', lineHeight: 1.6, background: '#F5F5F5' }}>
-      <SiteHeader active="taikhoan" />
+      <Header active="taikhoan" />
 
       <div className="wrap" style={{ paddingTop: '36px', paddingBottom: '64px', display: 'flex', flexWrap: 'wrap', gap: '28px', alignItems: 'flex-start' }}>
         <aside className="card" style={{ flex: '1 1 260px', minWidth: 0, padding: '20px' }}>
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center', padding: '4px 6px 18px', borderBottom: '1px solid #ECE9E6', marginBottom: '12px' }}>
             <span style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#F4763F', color: '#2F2E33', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Montserrat, Arial, sans-serif', fontWeight: 800 }}>
-              LK
+              {getInitials(displayName)}
             </span>
             <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.35 }}>
-              <strong style={{ color: '#2F2E33' }}>Lê Minh Khoa</strong>
-              <span style={{ fontSize: '13px', color: '#6B6B6B' }}>minhkhoa@example.com</span>
+              <strong style={{ color: '#2F2E33' }}>{displayName}</strong>
+              <span style={{ fontSize: '13px', color: '#6B6B6B' }}>{displayEmail}</span>
             </span>
           </div>
           <nav aria-label="Tài khoản" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -75,7 +96,7 @@ export default function TaiKhoanPage() {
             <a className="mi" href="#">Đơn hàng</a>
             <a className="mi" href="#">Thông tin cá nhân</a>
             <a className="mi" href="#">Cài đặt thông báo</a>
-            <a className="mi" href="/TrangChu">Đăng xuất</a>
+            <a className="mi" href="/TrangChu" onClick={handleLogout}>Đăng xuất</a>
           </nav>
         </aside>
 
@@ -142,7 +163,7 @@ export default function TaiKhoanPage() {
         </main>
       </div>
 
-      <SiteFooter />
+      <Footer />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function SiteFooter() {
+export default function Footer() {
   return (
     <footer style={{ fontFamily: 'Roboto, Arial, sans-serif', background: '#2F2E33', color: '#D9D6D2', fontSize: '14px', lineHeight: 1.6 }}>
       <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '48px 24px 32px', boxSizing: 'border-box', display: 'flex', flexWrap: 'wrap', gap: '32px 48px' }}>
@@ -18,7 +18,7 @@ export default function SiteFooter() {
             Tính phí, thanh toán và nhận giấy chứng nhận điện tử trong vài phút, ngay trên điện thoại.
           </p>
           <p style={{ margin: '16px 0 0', display: 'inline-block', padding: '6px 12px', border: '1px solid #5A5860', borderRadius: '8px', color: '#E9E7E4', fontSize: '13px' }}>
-            Sản phẩm đồ án tốt nghiệp · môi trường thử nghiệm
+            Sản phẩm đồ án thực tập · môi trường thử nghiệm
           </p>
         </div>
 

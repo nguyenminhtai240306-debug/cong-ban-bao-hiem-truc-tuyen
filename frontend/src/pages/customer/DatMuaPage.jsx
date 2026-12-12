@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import SiteHeader from '../../components/layout/SiteHeader';
-import SiteFooter from '../../components/layout/SiteFooter';
+import Header from '../../components/layout/Header';
+import Footer from '../../components/layout/Footer';
 
 const PAYMENT_METHODS = [
   { short: 'MoMo', label: 'Ví MoMo', note: 'Quét mã QR hoặc mở ứng dụng MoMo' },
@@ -12,7 +12,7 @@ export default function DatMuaPage() {
 
   return (
     <div style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', fontSize: '16px', lineHeight: 1.6, background: '#F5F5F5' }}>
-      <SiteHeader active="xe" />
+      <Header active="xe" />
 
       <div style={{ background: '#FFFFFF', borderBottom: '1px solid #ECE9E6' }}>
         <ol aria-label="Các bước mua" className="wrap" style={{ listStyle: 'none', margin: '0 auto', paddingTop: '20px', paddingBottom: '20px', display: 'flex', flexWrap: 'wrap', gap: '10px 0', alignItems: 'center' }}>
@@ -191,7 +191,7 @@ export default function DatMuaPage() {
         </aside>
       </div>
 
-      <SiteFooter />
+      <Footer />
     </div>
   );
 }

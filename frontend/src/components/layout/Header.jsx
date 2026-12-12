@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAuth } from '../../context/AuthContext';
 
 const NAV_ITEMS = [
   { key: 'home', label: 'Trang chủ', href: '/TrangChu' },
@@ -8,7 +9,16 @@ const NAV_ITEMS = [
   { key: 'taikhoan', label: 'Hợp đồng của tôi', href: '/TaiKhoan' }
 ];
 
-export default function SiteHeader({ active = 'home' }) {
+export default function Header({ active = 'home' }) {
+  const { user, isAuthenticated, isAdmin, logout } = useAuth();
+
+  const handleLogout = async (e) => {
+    e.preventDefault();
+    await logout();
+    window.history.pushState(null, '', '/TrangChu');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
   return (
     <header style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', background: '#FFFFFF', borderBottom: '1px solid #ECE9E6' }}>
       <div style={{ background: '#F5F5F5', fontSize: '13px', lineHeight: 1.4 }}>
@@ -22,9 +32,19 @@ export default function SiteHeader({ active = 'home' }) {
             </span>
             <span style={{ color: '#6B6B6B' }}>Bản thử nghiệm: không thu tiền thật</span>
           </div>
-          <div style={{ display: 'flex', gap: '20px' }}>
+          <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
             <a href="/TraCuu" style={{ color: '#3F3E43', textDecoration: 'none', fontWeight: 500 }}>Tra cứu GCN</a>
-            <a href="/TaiKhoan" style={{ color: '#3F3E43', textDecoration: 'none', fontWeight: 500 }}>Đăng nhập</a>
+            {isAuthenticated ? (
+              <>
+                {isAdmin && (
+                  <a href="/AdminDashboard" style={{ color: '#B8430F', textDecoration: 'none', fontWeight: 600 }}>Quản trị</a>
+                )}
+                <a href="/TaiKhoan" style={{ color: '#2F2E33', textDecoration: 'none', fontWeight: 600 }}>{user.name}</a>
+                <a href="/TrangChu" onClick={handleLogout} style={{ color: '#3F3E43', textDecoration: 'none', fontWeight: 500 }}>Đăng xuất</a>
+              </>
+            ) : (
+              <a href="/DangNhap" style={{ color: '#3F3E43', textDecoration: 'none', fontWeight: 500 }}>Đăng nhập</a>
+            )}
           </div>
         </div>
       </div>

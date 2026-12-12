@@ -13,8 +13,8 @@ Chịu trách nhiệm giao diện người dùng (giữ nguyên phong cách cam 
 
 | Nhóm | Màn hình / Thành phần | File trong `frontend/src/` | Chức năng DOCX | Trạng thái |
 |---|---|---|---|---|
-| **Dùng chung** | Đầu trang khách hàng | `components/layout/SiteHeader.jsx` | CN1, CN8 | Đã tách (giữ 100% UI) |
-| **Dùng chung** | Chân trang khách hàng | `components/layout/SiteFooter.jsx` | CN1, CN8 | Đã tách (giữ 100% UI) |
+| **Dùng chung** | Đầu trang khách hàng | `components/layout/Header.jsx` | CN1, CN8 | Đã tách (giữ 100% UI) |
+| **Dùng chung** | Chân trang khách hàng | `components/layout/Footer.jsx` | CN1, CN8 | Đã tách (giữ 100% UI) |
 | **Dùng chung** | Menu quản trị | `components/layout/AdminNav.jsx` | CN8 | Đã tách (giữ 100% UI) |
 | **Khách hàng** | KH1 — Trang chủ | `pages/customer/MainPage.jsx` | CN1, CN2 | Bắt buộc (ẩn khối du lịch khi nối thật) |
 | **Khách hàng** | KH2 — Tính phí xe máy | `pages/customer/TinhPhiPage.jsx` | CN2 | Bắt buộc |
@@ -87,7 +87,7 @@ Thực hiện tuần tự theo đúng 5 giai đoạn để không bị tắc ở
 
 ### Bước 2 — Xác thực & Phân quyền 3 vai trò (Tuần 5 · T3.1)
 4. **Backend:** Làm `AuthController` (Sanctum) + middleware `EnsureRole` bảo vệ mọi API.
-5. **Frontend:** Thiết kế thêm màn hình `AuthPage.jsx` (Đăng ký / Đăng nhập theo đúng bảng màu `#F4763F` / `#B8430F`, bo tròn), nối `SiteHeader` hiển thị trạng thái đăng nhập / đăng xuất, cấu hình guard route cho `/admin` và `TaiKhoan`.
+5. **Frontend:** Thiết kế thêm màn hình `AuthPage.jsx` (Đăng ký / Đăng nhập theo đúng bảng màu `#F4763F` / `#B8430F`, bo tròn), nối `Header` hiển thị trạng thái đăng nhập / đăng xuất, cấu hình guard route cho `/admin` và `TaiKhoan`.
 
 ### Bước 3 — Trang sản phẩm & Tính phí động từ DB (Tuần 5–6 · T3.2, T3.3)
 6. **Backend:** Làm `ProductController`, `PricingService`, `QuoteController` (`POST /api/quotes` đọc từ `vehicle_types` + `company_settings.vat_rate`, validate ngày bắt đầu >= hôm nay).
