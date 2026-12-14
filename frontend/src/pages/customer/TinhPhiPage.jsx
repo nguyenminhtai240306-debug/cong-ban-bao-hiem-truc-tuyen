@@ -1,25 +1,194 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Header from '../../components/layout/Header';
 import Footer from '../../components/layout/Footer';
+import { useCompany } from '../../context/CompanyContext';
+import {
+  createQuoteApi,
+  getMotorbikeProductApi,
+  getPolicyRulesPdfUrl
+} from '../../services/productService';
 
-const VEHICLE_TYPES = [
-  { label: 'Xe mô tô 2 bánh trên 50 cc', note: 'Phổ biến nhất', price: 60000 },
-  { label: 'Xe mô tô 2 bánh từ 50 cc trở xuống', note: 'Xe số, xe ga dung tích nhỏ', price: 55000 },
-  { label: 'Xe máy điện', note: 'Xe gắn máy chạy điện', price: 55000 },
-  { label: 'Xe mô tô 3 bánh', note: 'Xe ba bánh có động cơ', price: 290000 }
+const DEFAULT_VEHICLE_TYPES = [
+  { id: 1, code: 'MOTO_OVER_50CC', name: 'Xe mô tô 2 bánh trên 50 cc', note: 'Phổ biến nhất', annual_price: 60000 },
+  { id: 2, code: 'MOTO_UNDER_50CC', name: 'Xe mô tô 2 bánh từ 50 cc trở xuống', note: 'Xe số, xe ga dung tích nhỏ', annual_price: 55000 },
+  { id: 3, code: 'ELECTRIC_BIKE', name: 'Xe máy điện', note: 'Xe gắn máy chạy điện', annual_price: 55000 },
+  { id: 4, code: 'MOTO_3_WHEEL', name: 'Xe mô tô 3 bánh', note: 'Xe ba bánh có động cơ', annual_price: 290000 }
 ];
 
-const formatVnd = (n) => `${n.toLocaleString('vi-VN')} đ`;
+const formatVnd = (n) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 
-export default function TinhPhiPage() {
-  const [selectedType, setSelectedType] = useState(0);
-  const [years, setYears] = useState(1);
+function getTodayIso() {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
 
-  const currentType = VEHICLE_TYPES[selectedType];
-  const base = currentType.price * years;
-  const vat = Math.round(base * 0.1);
-  const total = base + vat;
-  const endText = `14/09/${2027 + years}`;
+function calcFallbackEndDate(isoStart, years) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoStart || '');
+  if (!match) return '—';
+  const d = new Date(Number(match[1]) + years, Number(match[2]) - 1, Number(match[3]) - 1);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+export default function TinhPhiPage({ navigate }) {
+  const { company } = useCompany();
+  const todayIso = getTodayIso();
+
+  const [vehicleTypes, setVehicleTypes] = useState(DEFAULT_VEHICLE_TYPES);
+  const [vatRate, setVatRate] = useState(10);
+  const [rulesVersion, setRulesVersion] = useState(company.policy_rules_version || 'QT-XM-2027.1');
+  const [rulesPdfUrl, setRulesPdfUrl] = useState(getPolicyRulesPdfUrl());
+
+  const [selectedTypeId, setSelectedTypeId] = useState(() => {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem('quote_draft') || 'null');
+      if (draft?.vehicle_type_id) return Number(draft.vehicle_type_id);
+    } catch {
+      // ignore
+    }
+    return DEFAULT_VEHICLE_TYPES[0].id;
+  });
+
+  const [years, setYears] = useState(() => {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem('quote_draft') || 'null');
+      if ([1, 2, 3].includes(Number(draft?.years))) return Number(draft.years);
+    } catch {
+      // ignore
+    }
+    return 1;
+  });
+
+  const [licensePlate, setLicensePlate] = useState('59X1-234.56');
+  const [startDate, setStartDate] = useState(todayIso);
+  const [quote, setQuote] = useState(null);
+  const [quoteError, setQuoteError] = useState('');
+  const [quoting, setQuoting] = useState(false);
+  const [submittingBuy, setSubmittingBuy] = useState(false);
+
+  // Nap bang phi & thong tin san pham tu MySQL
+  useEffect(() => {
+    let mounted = true;
+    getMotorbikeProductApi()
+      .then((res) => {
+        if (!mounted) return;
+        if (Array.isArray(res.vehicle_types) && res.vehicle_types.length > 0) {
+          setVehicleTypes(res.vehicle_types);
+          setSelectedTypeId((prev) =>
+            res.vehicle_types.some((vt) => vt.id === prev) ? prev : res.vehicle_types[0].id
+          );
+        }
+        if (res.product) {
+          if (typeof res.product.vat_rate === 'number') setVatRate(res.product.vat_rate);
+          if (res.product.policy_rules_version) setRulesVersion(res.product.policy_rules_version);
+          if (res.product.rules_pdf_url) setRulesPdfUrl(res.product.rules_pdf_url);
+        }
+      })
+      .catch(() => {
+        // Giu gia tri mac dinh neu backend chua bat
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Goi POST /api/quotes de backend tinh phi & luu ma bao gia tu CSDL
+  useEffect(() => {
+    if (!selectedTypeId || !startDate) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      setQuoting(true);
+      setQuoteError('');
+      try {
+        const savedQuote = await createQuoteApi({
+          vehicle_type_id: selectedTypeId,
+          years,
+          start_date: startDate,
+          license_plate: licensePlate.trim() || null
+        });
+        if (active) {
+          setQuote(savedQuote);
+        }
+      } catch (err) {
+        if (!active) return;
+        const msg =
+          err.response?.data?.errors?.start_date?.[0] ||
+          err.response?.data?.errors?.vehicle_type_id?.[0] ||
+          err.response?.data?.errors?.years?.[0] ||
+          err.response?.data?.message ||
+          '';
+        if (msg) {
+          setQuoteError(msg);
+          setQuote(null);
+        }
+      } finally {
+        if (active) setQuoting(false);
+      }
+    }, 250);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [selectedTypeId, years, startDate]);
+
+  const currentType = vehicleTypes.find((v) => v.id === selectedTypeId) || vehicleTypes[0];
+  const fallbackBase = (currentType?.annual_price || 60000) * years;
+  const fallbackVat = Math.round(fallbackBase * (vatRate / 100));
+
+  const displayUnit = quote ? quote.unit_price : (currentType?.annual_price || 60000);
+  const displayBase = quote ? quote.base_fee : fallbackBase;
+  const displayVatRate = quote ? quote.vat_rate : vatRate;
+  const displayVat = quote ? quote.vat_amount : fallbackVat;
+  const displayTotal = quote ? quote.total_amount : fallbackBase + fallbackVat;
+  const displayEndText = quote ? quote.end_date_formatted : calcFallbackEndDate(startDate, years);
+  const displayQuoteCode = quote ? quote.quote_code : 'Đang tạo mã...';
+
+  const handleBuyNow = async (e) => {
+    e.preventDefault();
+    if (quoteError) return;
+
+    setSubmittingBuy(true);
+    try {
+      let activeQuote = quote;
+      if (!activeQuote) {
+        activeQuote = await createQuoteApi({
+          vehicle_type_id: selectedTypeId,
+          years,
+          start_date: startDate,
+          license_plate: licensePlate.trim() || null
+        });
+        setQuote(activeQuote);
+      }
+
+      sessionStorage.setItem(
+        'active_quote',
+        JSON.stringify({
+          ...activeQuote,
+          license_plate: licensePlate.trim()
+        })
+      );
+
+      if (navigate) {
+        navigate('/DatMua');
+      } else {
+        window.location.href = '/DatMua';
+      }
+    } catch (err) {
+      const msg =
+        err.response?.data?.errors?.start_date?.[0] ||
+        err.response?.data?.message ||
+        'Không thể tạo báo giá. Vui lòng kiểm tra lại ngày bắt đầu hiệu lực.';
+      setQuoteError(msg);
+    } finally {
+      setSubmittingBuy(false);
+    }
+  };
 
   return (
     <div style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', fontSize: '16px', lineHeight: 1.6, background: '#FFFFFF' }}>
@@ -47,13 +216,13 @@ export default function TinhPhiPage() {
           <div>
             <h2 className="step"><span className="num">1</span>Chọn loại xe</h2>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
-              {VEHICLE_TYPES.map((item, i) => {
-                const on = i === selectedType;
+              {vehicleTypes.map((item) => {
+                const on = item.id === currentType?.id;
                 return (
                   <button
-                    key={item.label}
+                    key={item.id}
                     type="button"
-                    onClick={() => setSelectedType(i)}
+                    onClick={() => setSelectedTypeId(item.id)}
                     aria-pressed={on}
                     style={{
                       textAlign: 'left',
@@ -72,9 +241,9 @@ export default function TinhPhiPage() {
                       <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: on ? '#B8430F' : 'transparent' }} />
                     </span>
                     <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <span style={{ fontSize: '15px', fontWeight: 700, color: '#2F2E33' }}>{item.label}</span>
+                      <span style={{ fontSize: '15px', fontWeight: 700, color: '#2F2E33' }}>{item.name}</span>
                       <span style={{ fontSize: '13px', color: '#6B6B6B' }}>{item.note}</span>
-                      <span style={{ fontSize: '14px', fontWeight: 600, color: '#B8430F', marginTop: '4px' }}>{formatVnd(item.price)} /năm, chưa VAT</span>
+                      <span style={{ fontSize: '14px', fontWeight: 600, color: '#B8430F', marginTop: '4px' }}>{formatVnd(item.annual_price)} /năm, chưa VAT</span>
                     </span>
                   </button>
                 );
@@ -118,16 +287,33 @@ export default function TinhPhiPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
               <label>
                 <span className="lbl">Biển số xe</span>
-                <input className="in" defaultValue="59X1-234.56" />
+                <input
+                  className="in"
+                  value={licensePlate}
+                  onChange={(e) => setLicensePlate(e.target.value)}
+                  placeholder="Ví dụ: 59X1-234.56"
+                />
               </label>
               <label>
                 <span className="lbl">Ngày bắt đầu hiệu lực</span>
-                <input className="in" defaultValue="15/09/2027" />
+                <input
+                  className="in"
+                  type="date"
+                  min={todayIso}
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
               </label>
             </div>
-            <p style={{ margin: '10px 0 0', fontSize: '14px', color: '#6B6B6B' }}>
-              Hiệu lực đến hết ngày {endText}. Ngày bắt đầu không được trước hôm nay.
-            </p>
+            {quoteError ? (
+              <p role="alert" style={{ margin: '10px 0 0', fontSize: '14px', color: '#A8251B', fontWeight: 500 }}>
+                {quoteError}
+              </p>
+            ) : (
+              <p style={{ margin: '10px 0 0', fontSize: '14px', color: '#6B6B6B' }}>
+                Hiệu lực đến hết ngày {displayEndText}. Ngày bắt đầu không được trước hôm nay.
+              </p>
+            )}
           </div>
         </div>
 
@@ -135,26 +321,36 @@ export default function TinhPhiPage() {
           <h2 style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '19px', fontWeight: 700, color: '#2F2E33', margin: '0 0 8px' }}>Chi tiết phí</h2>
           <div className="row">
             <span>Loại xe</span>
-            <span style={{ textAlign: 'right', color: '#2F2E33', fontWeight: 500 }}>{currentType.label}</span>
+            <span style={{ textAlign: 'right', color: '#2F2E33', fontWeight: 500 }}>{currentType?.name}</span>
           </div>
           <div className="row">
             <span>Phí 1 năm (chưa VAT)</span>
-            <span style={{ color: '#2F2E33' }}>{formatVnd(currentType.price)}</span>
+            <span style={{ color: '#2F2E33' }}>{formatVnd(displayUnit)}</span>
           </div>
           <div className="row">
             <span>Phí {years} năm (chưa VAT)</span>
-            <span style={{ color: '#2F2E33' }}>{formatVnd(base)}</span>
+            <span style={{ color: '#2F2E33' }}>{formatVnd(displayBase)}</span>
           </div>
           <div className="row">
-            <span>Thuế GTGT 10%</span>
-            <span style={{ color: '#2F2E33' }}>{formatVnd(vat)}</span>
+            <span>Thuế GTGT {displayVatRate}%</span>
+            <span style={{ color: '#2F2E33' }}>{formatVnd(displayVat)}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '12px', padding: '18px 0 6px' }}>
             <span style={{ fontWeight: 700, color: '#2F2E33' }}>Tổng thanh toán</span>
-            <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '30px', color: '#B8430F' }}>{formatVnd(total)}</strong>
+            <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '30px', color: '#B8430F' }}>{formatVnd(displayTotal)}</strong>
           </div>
-          <p style={{ margin: '0 0 20px', fontSize: '13px', color: '#6B6B6B' }}>Mã báo giá BG-270915-0042 · giữ giá trong 24 giờ</p>
-          <a className="btn" href="/DatMua" style={{ width: '100%' }}>Mua ngay</a>
+          <p style={{ margin: '0 0 20px', fontSize: '13px', color: '#6B6B6B' }}>
+            {quoting ? 'Đang cập nhật mã báo giá...' : `Mã báo giá ${displayQuoteCode} · giữ giá trong 24 giờ`}
+          </p>
+          <a
+            className="btn"
+            href="/DatMua"
+            onClick={handleBuyNow}
+            aria-disabled={Boolean(quoteError) || submittingBuy}
+            style={{ width: '100%', opacity: quoteError || submittingBuy ? 0.65 : 1 }}
+          >
+            {submittingBuy ? 'Đang chuyển...' : 'Mua ngay'}
+          </a>
           <p style={{ margin: '14px 0 0', fontSize: '13px', color: '#6B6B6B', display: 'flex', gap: '8px' }}>
             <svg style={{ flex: 'none', marginTop: '2px' }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="4" y="11" width="16" height="10" rx="2" />
@@ -163,7 +359,7 @@ export default function TinhPhiPage() {
             Hệ thống tính lại phí khi tạo đơn; số tiền trên đây là số bạn sẽ trả.
           </p>
           <div style={{ marginTop: '22px', padding: '14px 16px', borderRadius: '14px', background: '#F5F5F5', fontSize: '14px' }}>
-            Cần hỗ trợ? Gọi <strong style={{ color: '#2F2E33' }}>1900 xxxx</strong> (24/7)
+            Cần hỗ trợ? Gọi <strong style={{ color: '#2F2E33' }}>{company.hotline}</strong> (24/7)
           </div>
         </aside>
       </section>
@@ -197,7 +393,13 @@ export default function TinhPhiPage() {
         <h2 className="h2">Tài liệu sản phẩm</h2>
         <div className="bar" />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', marginTop: '24px' }}>
-          <a href="#" className="card" style={{ flex: '1 1 300px', padding: '18px 20px', display: 'flex', gap: '14px', alignItems: 'center', textDecoration: 'none', color: '#2F2E33' }}>
+          <a
+            href={rulesPdfUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="card"
+            style={{ flex: '1 1 300px', padding: '18px 20px', display: 'flex', gap: '14px', alignItems: 'center', textDecoration: 'none', color: '#2F2E33' }}
+          >
             <span style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#FFF1E9', color: '#B8430F', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -206,7 +408,7 @@ export default function TinhPhiPage() {
             </span>
             <span style={{ display: 'flex', flexDirection: 'column' }}>
               <strong>Quy tắc bảo hiểm</strong>
-              <span style={{ fontSize: '14px', color: '#6B6B6B' }}>PDF · phiên bản QT-XM-2027.1</span>
+              <span style={{ fontSize: '14px', color: '#6B6B6B' }}>PDF · phiên bản {rulesVersion}</span>
             </span>
           </a>
 

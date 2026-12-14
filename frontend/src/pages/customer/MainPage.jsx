@@ -1,8 +1,100 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Header from '../../components/layout/Header';
 import Footer from '../../components/layout/Footer';
+import { getMotorbikeProductApi } from '../../services/productService';
 
-export default function MainPage() {
+const DEFAULT_VEHICLE_TYPES = [
+  { id: 1, code: 'MOTO_OVER_50CC', name: 'Xe mô tô 2 bánh trên 50 cc', note: 'Phổ biến nhất', annual_price: 60000 },
+  { id: 2, code: 'MOTO_UNDER_50CC', name: 'Xe mô tô 2 bánh từ 50 cc trở xuống', note: 'Xe số, xe ga dung tích nhỏ', annual_price: 55000 },
+  { id: 3, code: 'ELECTRIC_BIKE', name: 'Xe máy điện', note: 'Xe gắn máy chạy điện', annual_price: 55000 },
+  { id: 4, code: 'MOTO_3_WHEEL', name: 'Xe mô tô 3 bánh', note: 'Xe ba bánh có động cơ', annual_price: 290000 }
+];
+
+const DEFAULT_FAQS = [
+  {
+    question: 'Giấy chứng nhận điện tử dùng thay bản giấy được không?',
+    answer: 'Được. Khi được kiểm tra, bạn xuất trình file PDF hoặc mã QR trên điện thoại. Người kiểm tra quét mã để xem hiệu lực.'
+  },
+  {
+    question: 'Thanh toán xong bao lâu thì nhận được giấy chứng nhận?',
+    answer: 'Thường trong vòng 1 phút. Sau 5 phút chưa thấy email, hãy xem hộp thư rác hoặc tải lại trong mục Hợp đồng của tôi.'
+  },
+  {
+    question: 'Đã trả tiền nhưng mạng bị ngắt thì sao?',
+    answer: 'Hệ thống vẫn nhận kết quả trực tiếp từ cổng thanh toán và cấp giấy chứng nhận. Đừng thanh toán lại; hãy kiểm tra email hoặc gọi hotline.'
+  },
+  {
+    question: 'Tôi có thể hủy hợp đồng và được hoàn phí không?',
+    answer: 'Gửi yêu cầu qua hotline hoặc trong tài khoản. Nhân viên kiểm tra và hoàn phí theo quy tắc bảo hiểm của sản phẩm.'
+  }
+];
+
+const formatVnd = (n) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
+
+export default function MainPage({ navigate }) {
+  const [vehicleTypes, setVehicleTypes] = useState(DEFAULT_VEHICLE_TYPES);
+  const [vatRate, setVatRate] = useState(10);
+  const [minAnnualTotal, setMinAnnualTotal] = useState(60500);
+  const [faqs, setFaqs] = useState(DEFAULT_FAQS);
+
+  const [selectedTypeId, setSelectedTypeId] = useState(DEFAULT_VEHICLE_TYPES[0].id);
+  const [quickYears, setQuickYears] = useState(1);
+  const [lookupCode, setLookupCode] = useState('');
+
+  useEffect(() => {
+    let mounted = true;
+    getMotorbikeProductApi()
+      .then((res) => {
+        if (!mounted) return;
+        if (Array.isArray(res.vehicle_types) && res.vehicle_types.length > 0) {
+          setVehicleTypes(res.vehicle_types);
+          setSelectedTypeId(res.vehicle_types[0].id);
+        }
+        if (res.product) {
+          if (typeof res.product.vat_rate === 'number') setVatRate(res.product.vat_rate);
+          if (typeof res.product.min_annual_total === 'number') setMinAnnualTotal(res.product.min_annual_total);
+          if (Array.isArray(res.product.faqs) && res.product.faqs.length > 0) setFaqs(res.product.faqs);
+        }
+      })
+      .catch(() => {
+        // Giu du lieu mac dinh khi backend chua bat
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const currentType = vehicleTypes.find((v) => v.id === selectedTypeId) || vehicleTypes[0];
+  const quickBase = (currentType?.annual_price || 60000) * quickYears;
+  const quickTotal = quickBase + Math.round(quickBase * (vatRate / 100));
+
+  const handleContinueBuy = (e) => {
+    e.preventDefault();
+    sessionStorage.setItem(
+      'quote_draft',
+      JSON.stringify({
+        vehicle_type_id: currentType?.id,
+        years: quickYears
+      })
+    );
+    if (navigate) {
+      navigate('/TinhPhi');
+    } else {
+      window.location.href = '/TinhPhi';
+    }
+  };
+
+  const handleQuickLookup = (e) => {
+    e.preventDefault();
+    const trimmed = lookupCode.trim();
+    const target = trimmed ? `/TraCuu?code=${encodeURIComponent(trimmed)}` : '/TraCuu';
+    if (navigate) {
+      navigate(target);
+    } else {
+      window.location.href = target;
+    }
+  };
+
   return (
     <div style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', fontSize: '16px', lineHeight: 1.6, background: '#FFFFFF' }}>
       <Header active="home" />
@@ -46,7 +138,7 @@ export default function MainPage() {
           </div>
 
           <div style={{ flex: '1 1 400px', minWidth: 0, background: '#F4763F', borderRadius: '24px', padding: '28px', boxSizing: 'border-box' }}>
-            <form className="card" onSubmit={(e) => e.preventDefault()} style={{ padding: '28px', border: 0, boxShadow: '0 16px 40px rgba(120, 40, 0, 0.18)', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            <form className="card" onSubmit={handleContinueBuy} style={{ padding: '28px', border: 0, boxShadow: '0 16px 40px rgba(120, 40, 0, 0.18)', display: 'flex', flexDirection: 'column', gap: '18px' }}>
               <h2 style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '20px', fontWeight: 700, color: '#2F2E33', margin: 0 }}>Tính phí nhanh</h2>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button className="seg-on" type="button">Xe máy</button>
@@ -54,29 +146,39 @@ export default function MainPage() {
               </div>
               <label>
                 <span className="lbl">Loại xe</span>
-                <select className="in">
-                  <option>Xe mô tô 2 bánh trên 50 cc</option>
-                  <option>Xe mô tô 2 bánh từ 50 cc trở xuống</option>
-                  <option>Xe máy điện</option>
-                  <option>Xe mô tô 3 bánh</option>
+                <select
+                  className="in"
+                  value={currentType?.id ?? ''}
+                  onChange={(e) => setSelectedTypeId(Number(e.target.value))}
+                >
+                  {vehicleTypes.map((vt) => (
+                    <option key={vt.id} value={vt.id}>{vt.name}</option>
+                  ))}
                 </select>
               </label>
               <div>
                 <span className="lbl">Thời hạn</span>
                 <div style={{ display: 'flex', gap: '8px' }}>
-                  <button className="seg-on" type="button">1 năm</button>
-                  <button className="seg" type="button">2 năm</button>
-                  <button className="seg" type="button">3 năm</button>
+                  {[1, 2, 3].map((n) => (
+                    <button
+                      key={n}
+                      className={quickYears === n ? 'seg-on' : 'seg'}
+                      type="button"
+                      onClick={() => setQuickYears(n)}
+                    >
+                      {n} năm
+                    </button>
+                  ))}
                 </div>
               </div>
               <div style={{ background: '#FFF6F0', borderRadius: '14px', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap' }}>
                 <span style={{ color: '#3F3E43', fontWeight: 500 }}>Phí bảo hiểm</span>
                 <span>
-                  <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '28px', color: '#2F2E33' }}>66.000 đ</strong>
-                  <span style={{ fontSize: '14px', color: '#6B6B6B' }}> /năm, đã gồm VAT</span>
+                  <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '28px', color: '#2F2E33' }}>{formatVnd(quickTotal)}</strong>
+                  <span style={{ fontSize: '14px', color: '#6B6B6B' }}> /{quickYears === 1 ? 'năm' : `${quickYears} năm`}, đã gồm VAT</span>
                 </span>
               </div>
-              <a className="btn" href="/TinhPhi" style={{ width: '100%' }}>Tiếp tục mua</a>
+              <a className="btn" href="/TinhPhi" onClick={handleContinueBuy} style={{ width: '100%' }}>Tiếp tục mua</a>
             </form>
           </div>
         </div>
@@ -109,7 +211,7 @@ export default function MainPage() {
               <li>Thời hạn 1 đến 3 năm</li>
             </ul>
             <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid #ECE9E6', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span>Từ <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '22px', color: '#2F2E33' }}>60.500 đ</strong>/năm</span>
+              <span>Từ <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '22px', color: '#2F2E33' }}>{formatVnd(minAnnualTotal)}</strong>/năm</span>
               <a className="btn" href="/TinhPhi">Tính phí</a>
             </div>
           </article>
@@ -176,12 +278,22 @@ export default function MainPage() {
               Nhập số giấy chứng nhận hoặc quét mã QR in trên đó. Thông tin cá nhân được che bớt.
             </p>
           </div>
-          <form onSubmit={(e) => e.preventDefault()} style={{ flex: '1 1 440px', minWidth: 0, display: 'flex', flexWrap: 'wrap', gap: '12px' }} action="/TraCuu">
+          <form onSubmit={handleQuickLookup} style={{ flex: '1 1 440px', minWidth: 0, display: 'flex', flexWrap: 'wrap', gap: '12px' }} action="/TraCuu">
             <label style={{ flex: '1 1 260px' }}>
               <span style={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Số giấy chứng nhận</span>
-              <input className="in" style={{ borderColor: '#FFFFFF' }} placeholder="Ví dụ: ABC-XM-27-000142" />
+              <input
+                className="in"
+                style={{ borderColor: '#FFFFFF' }}
+                placeholder="Ví dụ: ABC-XM-27-000142"
+                value={lookupCode}
+                onChange={(e) => setLookupCode(e.target.value)}
+              />
             </label>
-            <a href="/TraCuu" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minHeight: '48px', padding: '0 28px', borderRadius: '999px', background: '#FFFFFF', color: '#B8430F', fontWeight: 700, textDecoration: 'none' }}>
+            <a
+              href="/TraCuu"
+              onClick={handleQuickLookup}
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minHeight: '48px', padding: '0 28px', borderRadius: '999px', background: '#FFFFFF', color: '#B8430F', fontWeight: 700, textDecoration: 'none' }}
+            >
               Tra cứu
             </a>
           </form>
@@ -192,38 +304,14 @@ export default function MainPage() {
         <h2 className="h2">Câu hỏi thường gặp</h2>
         <div className="bar" />
         <div style={{ marginTop: '28px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <details className="card" style={{ padding: '20px 24px' }} open>
-            <summary style={{ fontWeight: 700, color: '#2F2E33', fontSize: '17px' }}>
-              Giấy chứng nhận điện tử dùng thay bản giấy được không?
-            </summary>
-            <p style={{ margin: '12px 0 0' }}>
-              Được. Khi được kiểm tra, bạn xuất trình file PDF hoặc mã QR trên điện thoại. Người kiểm tra quét mã để xem hiệu lực.
-            </p>
-          </details>
-          <details className="card" style={{ padding: '20px 24px' }}>
-            <summary style={{ fontWeight: 700, color: '#2F2E33', fontSize: '17px' }}>
-              Thanh toán xong bao lâu thì nhận được giấy chứng nhận?
-            </summary>
-            <p style={{ margin: '12px 0 0' }}>
-              Thường trong vòng 1 phút. Sau 5 phút chưa thấy email, hãy xem hộp thư rác hoặc tải lại trong mục Hợp đồng của tôi.
-            </p>
-          </details>
-          <details className="card" style={{ padding: '20px 24px' }}>
-            <summary style={{ fontWeight: 700, color: '#2F2E33', fontSize: '17px' }}>
-              Đã trả tiền nhưng mạng bị ngắt thì sao?
-            </summary>
-            <p style={{ margin: '12px 0 0' }}>
-              Hệ thống vẫn nhận kết quả trực tiếp từ cổng thanh toán và cấp giấy chứng nhận. Đừng thanh toán lại; hãy kiểm tra email hoặc gọi hotline.
-            </p>
-          </details>
-          <details className="card" style={{ padding: '20px 24px' }}>
-            <summary style={{ fontWeight: 700, color: '#2F2E33', fontSize: '17px' }}>
-              Tôi có thể hủy hợp đồng và được hoàn phí không?
-            </summary>
-            <p style={{ margin: '12px 0 0' }}>
-              Gửi yêu cầu qua hotline hoặc trong tài khoản. Nhân viên kiểm tra và hoàn phí theo quy tắc bảo hiểm của sản phẩm.
-            </p>
-          </details>
+          {faqs.map((item, idx) => (
+            <details key={item.question} className="card" style={{ padding: '20px 24px' }} open={idx === 0}>
+              <summary style={{ fontWeight: 700, color: '#2F2E33', fontSize: '17px' }}>
+                {item.question}
+              </summary>
+              <p style={{ margin: '12px 0 0' }}>{item.answer}</p>
+            </details>
+          ))}
         </div>
       </section>
 

@@ -1,6 +1,10 @@
 import React from 'react';
+import { useCompany } from '../../context/CompanyContext';
+import { getPolicyRulesPdfUrl } from '../../services/productService';
 
 export default function Footer() {
+  const { company } = useCompany();
+  const rulesPdfUrl = getPolicyRulesPdfUrl();
   return (
     <footer style={{ fontFamily: 'Roboto, Arial, sans-serif', background: '#2F2E33', color: '#D9D6D2', fontSize: '14px', lineHeight: 1.6 }}>
       <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '48px 24px 32px', boxSizing: 'border-box', display: 'flex', flexWrap: 'wrap', gap: '32px 48px' }}>
@@ -12,7 +16,7 @@ export default function Footer() {
                 <path d="M9 12l2 2 4-4" />
               </svg>
             </span>
-            <span style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontWeight: 800, fontSize: '17px', color: '#FFFFFF', letterSpacing: '0.02em' }}>BẢO HIỂM ABC</span>
+            <span style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontWeight: 800, fontSize: '17px', color: '#FFFFFF', letterSpacing: '0.02em' }}>{company.short_name}</span>
           </div>
           <p style={{ margin: '16px 0 0', maxWidth: '360px', color: '#BDB9B4' }}>
             Tính phí, thanh toán và nhận giấy chứng nhận điện tử trong vài phút, ngay trên điện thoại.
@@ -35,7 +39,7 @@ export default function Footer() {
           <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <li><a href="/TraCuu" style={{ color: '#D9D6D2', textDecoration: 'none' }}>Tra cứu giấy chứng nhận</a></li>
             <li><a href="/TrangChu#hoi-dap" style={{ color: '#D9D6D2', textDecoration: 'none' }}>Câu hỏi thường gặp</a></li>
-            <li><a href="#" style={{ color: '#D9D6D2', textDecoration: 'none' }}>Quy tắc bảo hiểm</a></li>
+            <li><a href={rulesPdfUrl} target="_blank" rel="noreferrer" style={{ color: '#D9D6D2', textDecoration: 'none' }}>Quy tắc bảo hiểm</a></li>
             <li><a href="#" style={{ color: '#D9D6D2', textDecoration: 'none' }}>Chính sách xử lý dữ liệu cá nhân</a></li>
           </ul>
         </div>
@@ -43,9 +47,9 @@ export default function Footer() {
         <div style={{ flex: '1 1 200px' }}>
           <h2 style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '13px', fontWeight: 700, color: '#FFFFFF', margin: '0 0 12px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Liên hệ</h2>
           <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <li>Hotline <strong style={{ color: '#FFFFFF' }}>1900 xxxx</strong> (24/7)</li>
-            <li>Email: [email hỗ trợ]</li>
-            <li>Địa chỉ: [địa chỉ trụ sở]</li>
+            <li>Hotline <strong style={{ color: '#FFFFFF' }}>{company.hotline}</strong> (24/7)</li>
+            <li>Email: {company.support_email || '[email hỗ trợ]'}</li>
+            <li>Địa chỉ: {company.address || '[địa chỉ trụ sở]'}</li>
           </ul>
         </div>
       </div>

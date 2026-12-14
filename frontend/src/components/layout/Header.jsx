@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useCompany } from '../../context/CompanyContext';
 
 const NAV_ITEMS = [
   { key: 'home', label: 'Trang chủ', href: '/TrangChu' },
@@ -11,6 +12,7 @@ const NAV_ITEMS = [
 
 export default function Header({ active = 'home' }) {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
+  const { company } = useCompany();
 
   const handleLogout = async (e) => {
     e.preventDefault();
@@ -28,7 +30,7 @@ export default function Header({ active = 'home' }) {
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#B8430F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
               </svg>
-              Hotline <strong style={{ color: '#B8430F' }}>1900 xxxx</strong> (24/7)
+              Hotline <strong style={{ color: '#B8430F' }}>{company.hotline}</strong> (24/7)
             </span>
             <span style={{ color: '#6B6B6B' }}>Bản thử nghiệm: không thu tiền thật</span>
           </div>
@@ -58,7 +60,7 @@ export default function Header({ active = 'home' }) {
             </svg>
           </span>
           <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
-            <span style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontWeight: 800, fontSize: '18px', color: '#2F2E33', letterSpacing: '0.02em' }}>BẢO HIỂM ABC</span>
+            <span style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontWeight: 800, fontSize: '18px', color: '#2F2E33', letterSpacing: '0.02em' }}>{company.short_name}</span>
             <span style={{ fontSize: '12px', color: '#6B6B6B' }}>Mua bảo hiểm trực tuyến</span>
           </span>
         </a>
