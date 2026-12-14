@@ -9,16 +9,29 @@ import {
   getQuoteApi
 } from '../../services/productService';
 import { createOrderApi, getOrderApi } from '../../services/orderService';
+import { initiatePaymentApi } from '../../services/paymentService';
+import {
+  sendPhoneOtpApi,
+  updateProfileApi,
+  verifyPhoneOtpApi
+} from '../../services/authService';
 
 const PAYMENT_METHODS = [
   { short: 'MoMo', label: 'Ví MoMo', note: 'Quét mã QR hoặc mở ứng dụng MoMo' },
   { short: 'VNPay', label: 'VNPay', note: 'Thẻ ATM nội địa, QR ngân hàng' }
 ];
 
-const VN_PHONE_REGEX = /^0[35789]\d{8}$/;
+const VN_PHONE_REGEX = /^(03[2-9]|05[25689]|07[06-9]|08[1-9]|09[0-9])\d{7}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VN_PLATE_REGEX = /^\d{2}[-\s]?[A-Z]{1,2}\d?[-\s]?(?:\d{3}\.\d{2}|\d{4,5})$/i;
 const SERIAL_REGEX = /^[A-Z0-9\-]{5,50}$/i;
+
+function normalizeVnPhone(raw) {
+  let clean = String(raw || '').replace(/[\s.\-]+/g, '').trim();
+  if (clean.startsWith('+84')) clean = `0${clean.slice(3)}`;
+  else if (clean.startsWith('84') && clean.length === 11) clean = `0${clean.slice(2)}`;
+  return clean;
+}
 
 const formatVnd = (n) => `${Math.round(n || 0).toLocaleString('vi-VN')} đ`;
 
@@ -40,7 +53,7 @@ function formatCountdown(seconds) {
 function validateOrderForm(form) {
   const errors = {};
   const name = form.owner_name.trim();
-  const phoneClean = form.owner_phone.replace(/[\s.\-]+/g, '').trim();
+  const phoneClean = normalizeVnPhone(form.owner_phone);
   const email = form.owner_email.trim();
   const address = form.owner_address.trim();
   const plate = form.license_plate.replace(/\s+/g, ' ').trim();
@@ -51,7 +64,7 @@ function validateOrderForm(form) {
     errors.owner_name = 'Vui lòng nhập họ và tên chủ xe (ít nhất 2 ký tự).';
   }
   if (!VN_PHONE_REGEX.test(phoneClean)) {
-    errors.owner_phone = 'Số điện thoại không đúng định dạng Việt Nam (10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09).';
+    errors.owner_phone = 'Số điện thoại không đúng đầu số nhà mạng Việt Nam (10 số).';
   }
   if (!EMAIL_REGEX.test(email)) {
     errors.owner_email = 'Địa chỉ email không đúng định dạng.';
@@ -86,8 +99,8 @@ function validateOrderForm(form) {
   return errors;
 }
 
-export default function DatMuaPage() {
-  const { user } = useAuth();
+export default function DatMuaPage({ navigate }) {
+  const { user, updateUserState } = useAuth();
   const { company } = useCompany();
   const rulesPdfUrl = getPolicyRulesPdfUrl();
 
@@ -127,7 +140,7 @@ export default function DatMuaPage() {
     owner_name: user?.name || '',
     owner_phone: user?.phone || '',
     owner_email: user?.email || '',
-    owner_address: '',
+    owner_address: user?.address || '',
     license_plate: quoteInfo?.license_plate || '59X1-234.56',
     chassis_number: '',
     engine_number: '',
@@ -139,16 +152,41 @@ export default function DatMuaPage() {
   const [statusMessage, setStatusMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Tu dong dien ten/email/SDT tu tai khoan dang dang nhap neu o dang trong
+  // Trang thai xac thuc OTP so dien thoai & tu luu dia chi
+  const [verifiedPhones, setVerifiedPhones] = useState(() =>
+    user?.phone_verified && user?.phone ? [normalizeVnPhone(user.phone)] : []
+  );
+  const [otpSentForPhone, setOtpSentForPhone] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpDebugCode, setOtpDebugCode] = useState('');
+  const [otpMessage, setOtpMessage] = useState('');
+  const [otpError, setOtpError] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [addressSavedHint, setAddressSavedHint] = useState(false);
+
+  // Tu dong dien ten/email/SDT/dia chi da luu tu tai khoan dang dang nhap
   useEffect(() => {
     if (!user) return;
     setForm((prev) => ({
       ...prev,
       owner_name: prev.owner_name || user.name || '',
       owner_phone: prev.owner_phone || user.phone || '',
-      owner_email: prev.owner_email || user.email || ''
+      owner_email: prev.owner_email || user.email || '',
+      owner_address: prev.owner_address || user.address || ''
     }));
+    if (user.phone_verified && user.phone) {
+      const normalized = normalizeVnPhone(user.phone);
+      setVerifiedPhones((prev) => (prev.includes(normalized) ? prev : [...prev, normalized]));
+    }
   }, [user]);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setTimeout(() => setOtpCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
 
   // Xac thuc lai bao gia tu backend hoac nap loai xe mac dinh
   useEffect(() => {
@@ -216,9 +254,104 @@ export default function DatMuaPage() {
     return () => clearInterval(timer);
   }, [createdOrder]);
 
+  const normalizedCurrentPhone = normalizeVnPhone(form.owner_phone);
+  const isCurrentPhoneValid = VN_PHONE_REGEX.test(normalizedCurrentPhone);
+  const isCurrentPhoneVerified =
+    isCurrentPhoneValid &&
+    (verifiedPhones.includes(normalizedCurrentPhone) ||
+      (user?.phone_verified && normalizeVnPhone(user.phone) === normalizedCurrentPhone));
+
+  const handleSendOtp = async () => {
+    setOtpError('');
+    setOtpMessage('');
+    if (!isCurrentPhoneValid) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        owner_phone: 'Số điện thoại không đúng đầu số nhà mạng Việt Nam (10 số).'
+      }));
+      return;
+    }
+
+    setSendingOtp(true);
+    try {
+      const res = await sendPhoneOtpApi(normalizedCurrentPhone);
+      setOtpSentForPhone(normalizedCurrentPhone);
+      setOtpCode('');
+      setOtpDebugCode(res.debug_otp || '');
+      setOtpMessage(res.message || 'Đã gửi mã OTP 6 số.');
+      setOtpCooldown(res.resend_cooldown_seconds || 30);
+    } catch (err) {
+      const res = err.response;
+      setOtpError(
+        res?.data?.errors?.phone?.[0] ||
+          res?.data?.message ||
+          'Không thể gửi mã OTP. Vui lòng thử lại.'
+      );
+      if (res?.data?.retry_after_seconds) {
+        setOtpCooldown(Number(res.data.retry_after_seconds));
+      }
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    setOtpError('');
+    const trimmed = otpCode.trim();
+    if (!/^\d{6}$/.test(trimmed)) {
+      setOtpError('Vui lòng nhập đủ 6 chữ số mã OTP.');
+      return;
+    }
+
+    setVerifyingOtp(true);
+    try {
+      const res = await verifyPhoneOtpApi(normalizedCurrentPhone, trimmed);
+      setVerifiedPhones((prev) =>
+        prev.includes(normalizedCurrentPhone) ? prev : [...prev, normalizedCurrentPhone]
+      );
+      if (res.user) {
+        updateUserState(res.user);
+      }
+      setOtpSentForPhone('');
+      setOtpCode('');
+      setOtpDebugCode('');
+      setOtpMessage('Đã xác thực và lưu số điện thoại vào tài khoản.');
+      setFieldErrors((prev) => ({ ...prev, owner_phone: undefined }));
+    } catch (err) {
+      setOtpError(
+        err.response?.data?.errors?.code?.[0] ||
+          err.response?.data?.message ||
+          'Mã OTP không hợp lệ.'
+      );
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
+  const handleAddressBlur = async () => {
+    const trimmed = form.owner_address.trim();
+    if (trimmed.length < 5 || trimmed === (user?.address || '').trim()) return;
+    try {
+      const res = await updateProfileApi({ address: trimmed });
+      if (res.user) {
+        updateUserState(res.user);
+        setAddressSavedHint(true);
+      }
+    } catch {
+      // Khong chan thao tac nguoi dung neu luu ngam that bai
+    }
+  };
+
   const handleFieldChange = (key) => (e) => {
     const val = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     setForm((prev) => ({ ...prev, [key]: val }));
+    if (key === 'owner_address') {
+      setAddressSavedHint(false);
+    }
+    if (key === 'owner_phone') {
+      setOtpError('');
+      setOtpMessage('');
+    }
     if (fieldErrors[key]) {
       setFieldErrors((prev) => ({ ...prev, [key]: undefined }));
     }
@@ -232,6 +365,9 @@ export default function DatMuaPage() {
     setGeneralError('');
 
     const clientErrors = validateOrderForm(form);
+    if (!clientErrors.owner_phone && !isCurrentPhoneVerified) {
+      clientErrors.owner_phone = 'Vui lòng xác thực số điện thoại bằng mã OTP trước khi đặt mua.';
+    }
     if (Object.keys(clientErrors).length > 0) {
       setFieldErrors(clientErrors);
       setGeneralError('Vui lòng kiểm tra lại các trường thông tin được đánh dấu.');
@@ -257,11 +393,32 @@ export default function DatMuaPage() {
       };
 
       const order = await createOrderApi(payload);
+      updateUserState({
+        phone: order.owner_phone,
+        address: order.owner_address,
+        phone_verified: true
+      });
       setCreatedOrder(order);
       setRemainingSeconds(order.remaining_seconds ?? 1800);
       sessionStorage.setItem('active_order', JSON.stringify(order));
+
+      const payment = await initiatePaymentApi(order.order_code);
+      if (payment?.pay_url) {
+        if (payment.pay_url.startsWith(window.location.origin)) {
+          const internalPath = payment.pay_url.slice(window.location.origin.length);
+          if (navigate) {
+            navigate(internalPath);
+          } else {
+            window.location.href = internalPath;
+          }
+          return;
+        }
+        window.location.href = payment.pay_url;
+        return;
+      }
+
       setStatusMessage(
-        `Đã tạo đơn ${order.order_code} ở trạng thái Chờ thanh toán (giữ đơn 30 phút đến ${order.expires_at_time}). Bước 5 sẽ nối trực tiếp nút này sang cổng ${PAYMENT_METHODS[selectedPay].label}.`
+        `Đã tạo đơn ${order.order_code} ở trạng thái Chờ thanh toán (giữ đơn 30 phút đến ${order.expires_at_time}).`
       );
     } catch (err) {
       const res = err.response;
@@ -313,7 +470,7 @@ export default function DatMuaPage() {
 
   return (
     <div style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', fontSize: '16px', lineHeight: 1.6, background: '#F5F5F5' }}>
-      <Header active="xe" />
+      <Header active="xe" locked={submitting} />
 
       <div style={{ background: '#FFFFFF', borderBottom: '1px solid #ECE9E6' }}>
         <ol aria-label="Các bước mua" className="wrap" style={{ listStyle: 'none', margin: '0 auto', paddingTop: '20px', paddingBottom: '20px', display: 'flex', flexWrap: 'wrap', gap: '10px 0', alignItems: 'center' }}>
@@ -372,18 +529,108 @@ export default function DatMuaPage() {
                 />
                 {fieldErrors.owner_name && <span style={errStyle}>{fieldErrors.owner_name}</span>}
               </label>
-              <label>
-                <span className="lbl">Số điện thoại</span>
-                <input
-                  className="in"
-                  type="tel"
-                  autoComplete="tel"
-                  placeholder="0912 345 678"
-                  value={form.owner_phone}
-                  onChange={handleFieldChange('owner_phone')}
-                />
+              <div>
+                <label>
+                  <span className="lbl" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <span>Số điện thoại</span>
+                    {isCurrentPhoneVerified && (
+                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#17663A', background: '#E6F4EC', padding: '2px 9px', borderRadius: '999px' }}>
+                        ✓ Đã xác thực
+                      </span>
+                    )}
+                  </span>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <input
+                      className="in"
+                      type="tel"
+                      autoComplete="tel"
+                      placeholder="0912 345 678"
+                      value={form.owner_phone}
+                      onChange={handleFieldChange('owner_phone')}
+                      style={{ flex: '1 1 auto' }}
+                    />
+                    {!isCurrentPhoneVerified && (
+                      <button
+                        type="button"
+                        onClick={handleSendOtp}
+                        disabled={sendingOtp || otpCooldown > 0}
+                        style={{
+                          flex: 'none',
+                          minHeight: '48px',
+                          padding: '0 16px',
+                          borderRadius: '999px',
+                          border: '1.5px solid #B8430F',
+                          background: '#FFFFFF',
+                          color: '#B8430F',
+                          fontFamily: 'inherit',
+                          fontSize: '14px',
+                          fontWeight: 700,
+                          cursor: sendingOtp || otpCooldown > 0 ? 'not-allowed' : 'pointer',
+                          opacity: sendingOtp || otpCooldown > 0 ? 0.6 : 1,
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {sendingOtp ? 'Đang gửi...' : otpCooldown > 0 ? `Gửi lại (${otpCooldown}s)` : 'Gửi mã OTP'}
+                      </button>
+                    )}
+                  </div>
+                </label>
+
+                {!isCurrentPhoneVerified && otpSentForPhone === normalizedCurrentPhone && normalizedCurrentPhone !== '' && (
+                  <div style={{ marginTop: '10px', padding: '12px 14px', borderRadius: '14px', background: '#FFF6F0', border: '1px solid #F6C9B3', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      <input
+                        className="in"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="Nhập 6 số OTP"
+                        value={otpCode}
+                        onChange={(e) => {
+                          setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                          if (otpError) setOtpError('');
+                        }}
+                        style={{ flex: '1 1 auto', minHeight: '42px', fontSize: '15px' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleVerifyOtp}
+                        disabled={verifyingOtp}
+                        style={{
+                          flex: 'none',
+                          minHeight: '42px',
+                          padding: '0 16px',
+                          borderRadius: '999px',
+                          border: 0,
+                          background: '#B8430F',
+                          color: '#FFFFFF',
+                          fontFamily: 'inherit',
+                          fontSize: '14px',
+                          fontWeight: 700,
+                          cursor: verifyingOtp ? 'not-allowed' : 'pointer',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {verifyingOtp ? 'Đang kiểm...' : 'Xác nhận'}
+                      </button>
+                    </div>
+                    {otpDebugCode && (
+                      <span style={{ fontSize: '13px', color: '#6B4500' }}>
+                        Mã OTP thử nghiệm: <strong>{otpDebugCode}</strong> (đồng thời gửi về Mailpit · hiệu lực 5 phút)
+                      </span>
+                    )}
+                    {otpError && <span style={{ fontSize: '13px', color: '#A8251B', fontWeight: 500 }}>{otpError}</span>}
+                  </div>
+                )}
+
+                {otpMessage && isCurrentPhoneVerified && (
+                  <span style={{ display: 'block', fontSize: '13px', color: '#17663A', marginTop: '5px', paddingLeft: '14px' }}>
+                    {otpMessage}
+                  </span>
+                )}
+                {!otpSentForPhone && otpError && <span style={errStyle}>{otpError}</span>}
                 {fieldErrors.owner_phone && <span style={errStyle}>{fieldErrors.owner_phone}</span>}
-              </label>
+              </div>
               <label style={{ gridColumn: '1 / -1' }}>
                 <span className="lbl">Email</span>
                 <input
@@ -401,7 +648,12 @@ export default function DatMuaPage() {
                 )}
               </label>
               <label style={{ gridColumn: '1 / -1' }}>
-                <span className="lbl">Địa chỉ</span>
+                <span className="lbl" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <span>Địa chỉ</span>
+                  {addressSavedHint && (
+                    <span style={{ fontSize: '12.5px', color: '#17663A', fontWeight: 500 }}>✓ Đã lưu vào tài khoản</span>
+                  )}
+                </span>
                 <input
                   className="in"
                   type="text"
@@ -409,6 +661,7 @@ export default function DatMuaPage() {
                   placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố"
                   value={form.owner_address}
                   onChange={handleFieldChange('owner_address')}
+                  onBlur={handleAddressBlur}
                 />
                 {fieldErrors.owner_address && <span style={errStyle}>{fieldErrors.owner_address}</span>}
               </label>
@@ -579,7 +832,7 @@ export default function DatMuaPage() {
             disabled={submitting}
             style={{ width: '100%', opacity: submitting ? 0.65 : 1 }}
           >
-            {submitting ? 'Đang tạo đơn...' : `Thanh toán qua ${PAYMENT_METHODS[selectedPay].label}`}
+            {submitting ? 'Đang chuyển sang cổng thanh toán...' : `Thanh toán qua ${PAYMENT_METHODS[selectedPay].label}`}
           </button>
           <a href="/TinhPhi" style={{ display: 'block', textAlign: 'center', marginTop: '14px', fontSize: '15px', fontWeight: 600, textDecoration: 'none' }}>
             Quay lại sửa thông tin

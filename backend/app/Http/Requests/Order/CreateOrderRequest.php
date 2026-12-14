@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Order;
 
+use App\Support\VietnamPhone;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
@@ -15,8 +16,7 @@ class CreateOrderRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $rawPhone = $this->input('owner_phone');
-        $normalizedPhone = is_string($rawPhone) ? preg_replace('/[\s.\-]+/', '', trim($rawPhone)) : $rawPhone;
+        $normalizedPhone = VietnamPhone::normalize($this->input('owner_phone')) ?? $this->input('owner_phone');
 
         $rawPlate = $this->input('license_plate');
         $normalizedPlate = is_string($rawPlate)
@@ -75,7 +75,7 @@ class CreateOrderRequest extends FormRequest
             'start_date' => [$hasQuoteCode ? 'nullable' : 'required', 'date', 'after_or_equal:today'],
 
             'owner_name' => ['required', 'string', 'min:2', 'max:120'],
-            'owner_phone' => ['required', 'string', 'regex:/^0[35789]\d{8}$/'],
+            'owner_phone' => ['required', 'string', 'regex:'.VietnamPhone::REGEX],
             'owner_email' => ['required', 'string', 'email:rfc', 'max:150'],
             'owner_address' => ['required', 'string', 'min:5', 'max:255'],
 
@@ -121,7 +121,7 @@ class CreateOrderRequest extends FormRequest
             'owner_name.required' => 'Vui lòng nhập họ và tên chủ xe.',
             'owner_name.min' => 'Họ và tên chủ xe cần ít nhất 2 ký tự.',
             'owner_phone.required' => 'Vui lòng nhập số điện thoại.',
-            'owner_phone.regex' => 'Số điện thoại không đúng định dạng Việt Nam (10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09).',
+            'owner_phone.regex' => 'Số điện thoại không đúng đầu số nhà mạng Việt Nam (10 số).',
             'owner_email.required' => 'Vui lòng nhập địa chỉ email nhận giấy chứng nhận.',
             'owner_email.email' => 'Địa chỉ email không đúng định dạng.',
             'owner_address.required' => 'Vui lòng nhập địa chỉ chủ xe.',

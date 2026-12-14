@@ -3,14 +3,17 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ConfigController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\PhoneVerificationController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\QuoteController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| Public API (Khach vang lai)
+| Public API (Khach vang lai & Webhook IPN tu cong thanh toan)
 |--------------------------------------------------------------------------
 */
 Route::get('/health', function () {
@@ -37,6 +40,12 @@ Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
 });
 
+// CN4: Webhook IPN tu cong thanh toan (khong qua auth:sanctum, xac thuc bang chu ky HMAC)
+Route::prefix('payments')->group(function () {
+    Route::post('/momo/ipn', [PaymentController::class, 'momoIpn']);
+    Route::post('/fake/ipn', [PaymentController::class, 'fakeIpn']);
+});
+
 /*
 |--------------------------------------------------------------------------
 | Authenticated API (Khach hang & Quan tri vien)
@@ -46,25 +55,24 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('auth')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
+        Route::post('/phone/send-otp', [PhoneVerificationController::class, 'sendOtp'])->middleware('throttle:10,1');
+        Route::post('/phone/verify-otp', [PhoneVerificationController::class, 'verifyOtp'])->middleware('throttle:15,1');
     });
 
-    // Nhom chuc nang danh cho khach hang da dang nhap (CN3, CN7)
+    // Nhom chuc nang danh cho khach hang da dang nhap (CN3, CN4, CN7)
     Route::middleware('role:customer,admin')->group(function () {
         Route::post('/orders', [OrderController::class, 'store']);
         Route::get('/orders/{orderCode}', [OrderController::class, 'show']);
+        Route::post('/orders/{orderCode}/pay', [PaymentController::class, 'pay']);
+        Route::post('/payments/fake/simulate', [PaymentController::class, 'simulateFake']);
 
         Route::prefix('my')->group(function () {
-            Route::get('/profile', function (Request $request) {
-                return response()->json([
-                    'user' => [
-                        'id' => $request->user()->id,
-                        'name' => $request->user()->name,
-                        'email' => $request->user()->email,
-                        'phone' => $request->user()->phone,
-                        'role' => $request->user()->role,
-                    ],
-                ]);
-            });
+            Route::get('/profile', [ProfileController::class, 'show']);
+            Route::put('/profile', [ProfileController::class, 'update']);
+            Route::put('/password', [ProfileController::class, 'updatePassword']);
+            Route::get('/notification-settings', [ProfileController::class, 'notificationSettings']);
+            Route::put('/notification-settings', [ProfileController::class, 'updateNotificationSettings']);
+            Route::get('/orders', [OrderController::class, 'myOrders']);
         });
     });
 

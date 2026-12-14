@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Support\VietnamPhone;
 use Illuminate\Foundation\Http\FormRequest;
 
 class RegisterRequest extends FormRequest
@@ -13,13 +14,10 @@ class RegisterRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $phone = $this->input('phone');
-        $normalizedPhone = is_string($phone) ? preg_replace('/[\s.\-]+/', '', trim($phone)) : null;
-
         $this->merge([
             'name' => is_string($this->input('name')) ? trim($this->input('name')) : $this->input('name'),
             'email' => is_string($this->input('email')) ? mb_strtolower(trim($this->input('email'))) : $this->input('email'),
-            'phone' => $normalizedPhone !== '' ? $normalizedPhone : null,
+            'phone' => VietnamPhone::normalize($this->input('phone')),
         ]);
     }
 
@@ -28,7 +26,7 @@ class RegisterRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'email' => ['required', 'string', 'email:rfc', 'max:150', 'unique:users,email'],
-            'phone' => ['nullable', 'string', 'regex:/^0[35789]\d{8}$/'],
+            'phone' => ['nullable', 'string', 'regex:'.VietnamPhone::REGEX],
             'password' => ['required', 'string', 'min:8', 'max:100', 'confirmed'],
         ];
     }
@@ -41,7 +39,7 @@ class RegisterRequest extends FormRequest
             'email.required' => 'Vui lòng nhập địa chỉ email.',
             'email.email' => 'Địa chỉ email không đúng định dạng.',
             'email.unique' => 'Email này đã được đăng ký tài khoản.',
-            'phone.regex' => 'Số điện thoại không đúng định dạng Việt Nam (10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09).',
+            'phone.regex' => 'Số điện thoại không đúng đầu số nhà mạng Việt Nam (10 số).',
             'password.required' => 'Vui lòng nhập mật khẩu.',
             'password.min' => 'Mật khẩu phải có ít nhất 8 ký tự.',
             'password.confirmed' => 'Xác nhận mật khẩu không khớp.',

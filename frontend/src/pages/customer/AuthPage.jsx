@@ -3,7 +3,7 @@ import Header from '../../components/layout/Header';
 import Footer from '../../components/layout/Footer';
 import { useAuth } from '../../context/AuthContext';
 
-const VN_PHONE_REGEX = /^0[35789]\d{8}$/;
+const VN_PHONE_REGEX = /^(03[2-9]|05[25689]|07[06-9]|08[1-9]|09[0-9])\d{7}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function validateAuthForm(mode, form) {
@@ -27,7 +27,7 @@ function validateAuthForm(mode, form) {
   }
   const phoneClean = form.phone.replace(/[\s.\-]+/g, '').trim();
   if (phoneClean && !VN_PHONE_REGEX.test(phoneClean)) {
-    errors.phone = 'Số điện thoại không đúng định dạng Việt Nam (10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09).';
+    errors.phone = 'Số điện thoại không đúng đầu số nhà mạng Việt Nam (10 số).';
   }
   if (password.length < 8) {
     errors.password = 'Mật khẩu phải có ít nhất 8 ký tự.';

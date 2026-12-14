@@ -81,6 +81,10 @@ class AuthController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'phone' => $user->phone,
+            'address' => $user->address,
+            'phone_verified' => $user->hasVerifiedPhone(),
+            'phone_verified_at' => $user->phone_verified_at?->toIso8601String(),
+            'notification_settings' => $user->resolvedNotificationSettings(),
             'role' => $user->role,
         ];
     }

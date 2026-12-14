@@ -32,6 +32,7 @@ class OrderCreationAndExpiryTest extends TestCase
             'name' => 'Lê Minh Khoa',
             'email' => 'khoa@example.com',
             'phone' => '0912345678',
+            'phone_verified_at' => now(),
             'password' => Hash::make('Customer@123456'),
             'role' => User::ROLE_CUSTOMER,
         ]);
@@ -110,6 +111,10 @@ class OrderCreationAndExpiryTest extends TestCase
             'total_amount' => 143000,
             'status' => Order::STATUS_PENDING,
         ]);
+
+        // Dia chi va SDT duoc tu dong luu vao ho so nguoi dung
+        $this->assertSame('12 Nguyễn Trãi, Phường Bến Thành, TP. HCM', $this->customerA->fresh()->address);
+        $this->assertSame('0912345678', $this->customerA->fresh()->phone);
     }
 
     public function test_order_allows_chassis_and_engine_numbers_when_vehicle_has_no_plate(): void

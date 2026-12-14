@@ -9,7 +9,13 @@ return [
     */
     'driver' => env('PAYMENT_DRIVER', 'fake'),
 
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
+
     'order_hold_minutes' => (int) env('ORDER_HOLD_MINUTES', 30),
+
+    'fake' => [
+        'secret_key' => env('FAKE_PAYMENT_SECRET', 'fake-momo-hmac-secret-key'),
+    ],
 
     'momo' => [
         'partner_code' => env('MOMO_PARTNER_CODE', ''),

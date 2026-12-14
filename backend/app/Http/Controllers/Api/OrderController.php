@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Order\CreateOrderRequest;
 use App\Models\CompanySetting;
 use App\Models\Order;
+use App\Models\PhoneOtp;
 use App\Models\Quote;
 use App\Models\VehicleType;
 use App\Services\PricingService;
@@ -23,6 +24,26 @@ class OrderController extends Controller
     public function store(CreateOrderRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        $user = $request->user();
+        $ownerPhone = $validated['owner_phone'];
+
+        // Kiem tra SDT da duoc xac thuc bang OTP hay chua
+        $verifiedOtp = PhoneOtp::query()
+            ->where('user_id', $user->id)
+            ->where('phone', $ownerPhone)
+            ->whereNotNull('verified_at')
+            ->latest('verified_at')
+            ->first();
+
+        if (! $user->hasVerifiedPhone($ownerPhone) && ! $verifiedOtp) {
+            return response()->json([
+                'message' => 'Vui lòng xác thực số điện thoại bằng mã OTP trước khi đặt mua.',
+                'errors' => [
+                    'owner_phone' => ['Số điện thoại này chưa được xác thực OTP. Vui lòng bấm Gửi mã OTP và xác nhận.'],
+                ],
+            ], 422);
+        }
+
         $quote = null;
 
         if (! empty($validated['quote_code'])) {
@@ -99,6 +120,15 @@ class OrderController extends Controller
             'expires_at' => now()->addMinutes($holdMinutes),
         ]);
 
+        // Tu dong luu SDT (da xac thuc) va dia chi vao tai khoan de cac lan mua sau tu dien san
+        $user->update([
+            'phone' => $ownerPhone,
+            'address' => $validated['owner_address'],
+            'phone_verified_at' => $user->phone === $ownerPhone && $user->phone_verified_at
+                ? $user->phone_verified_at
+                : ($verifiedOtp?->verified_at ?? now()),
+        ]);
+
         return response()->json([
             'message' => 'Tạo đơn hàng thành công. Vui lòng thanh toán trong vòng '.$holdMinutes.' phút.',
             'order' => $this->formatOrder($order),
@@ -108,7 +138,7 @@ class OrderController extends Controller
     public function show(Request $request, string $orderCode): JsonResponse
     {
         $order = Order::query()
-            ->with(['certificate', 'quote'])
+            ->with(['certificate', 'quote', 'paymentTransactions'])
             ->where('order_code', $orderCode)
             ->first();
 
@@ -139,6 +169,49 @@ class OrderController extends Controller
         ]);
     }
 
+    public function myOrders(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        // Cap nhat tu dong cac don pending/failed qua han 30 phut cua nguoi dung nay
+        Order::query()
+            ->where('user_id', $user->id)
+            ->whereIn('status', [Order::STATUS_PENDING, Order::STATUS_FAILED])
+            ->where('expires_at', '<=', now())
+            ->update(['status' => Order::STATUS_EXPIRED]);
+
+        $statusFilter = $request->query('status');
+        $allowedStatuses = [
+            Order::STATUS_PENDING,
+            Order::STATUS_PAID,
+            Order::STATUS_FAILED,
+            Order::STATUS_EXPIRED,
+        ];
+
+        $allUserOrders = Order::query()
+            ->with(['certificate', 'quote', 'paymentTransactions'])
+            ->where('user_id', $user->id)
+            ->latest('id')
+            ->get();
+
+        $counts = [
+            'all' => $allUserOrders->count(),
+            'pending' => $allUserOrders->where('status', Order::STATUS_PENDING)->count(),
+            'paid' => $allUserOrders->where('status', Order::STATUS_PAID)->count(),
+            'failed' => $allUserOrders->where('status', Order::STATUS_FAILED)->count(),
+            'expired' => $allUserOrders->where('status', Order::STATUS_EXPIRED)->count(),
+        ];
+
+        $filtered = in_array($statusFilter, $allowedStatuses, true)
+            ? $allUserOrders->where('status', $statusFilter)->values()
+            : $allUserOrders;
+
+        return response()->json([
+            'counts' => $counts,
+            'orders' => $filtered->map(fn (Order $order) => $this->formatOrder($order))->values(),
+        ]);
+    }
+
     private function generateOrderCode(): string
     {
         $prefix = 'DH-'.now()->format('ymd').'-';
@@ -155,6 +228,10 @@ class OrderController extends Controller
         $remainingSeconds = $order->status === Order::STATUS_PAID
             ? 0
             : max(0, (int) now()->diffInSeconds($order->expires_at, false));
+
+        $latestTx = $order->relationLoaded('paymentTransactions')
+            ? $order->paymentTransactions->sortByDesc('id')->first()
+            : null;
 
         return [
             'id' => $order->id,
@@ -187,7 +264,10 @@ class OrderController extends Controller
             'expires_at_time' => $order->expires_at->format('H:i'),
             'remaining_seconds' => $remainingSeconds,
             'paid_at' => $order->paid_at?->toIso8601String(),
+            'paid_at_formatted' => $order->paid_at?->format('H:i, d/m/Y'),
+            'payment_driver' => $latestTx?->driver ?? config('payment.driver', 'fake'),
             'certificate_number' => $order->certificate?->certificate_number,
+            'certificate_issued_at_formatted' => $order->certificate?->issued_at?->format('H:i \\n\\g\\à\\y d/m/Y'),
         ];
     }
 }
