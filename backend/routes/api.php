@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ConfigController;
+use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\QuoteController;
 use Illuminate\Http\Request;
@@ -48,17 +49,22 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Nhom chuc nang danh cho khach hang da dang nhap (CN3, CN7)
-    Route::middleware('role:customer,admin')->prefix('my')->group(function () {
-        Route::get('/profile', function (Request $request) {
-            return response()->json([
-                'user' => [
-                    'id' => $request->user()->id,
-                    'name' => $request->user()->name,
-                    'email' => $request->user()->email,
-                    'phone' => $request->user()->phone,
-                    'role' => $request->user()->role,
-                ],
-            ]);
+    Route::middleware('role:customer,admin')->group(function () {
+        Route::post('/orders', [OrderController::class, 'store']);
+        Route::get('/orders/{orderCode}', [OrderController::class, 'show']);
+
+        Route::prefix('my')->group(function () {
+            Route::get('/profile', function (Request $request) {
+                return response()->json([
+                    'user' => [
+                        'id' => $request->user()->id,
+                        'name' => $request->user()->name,
+                        'email' => $request->user()->email,
+                        'phone' => $request->user()->phone,
+                        'role' => $request->user()->role,
+                    ],
+                ]);
+            });
         });
     });
 

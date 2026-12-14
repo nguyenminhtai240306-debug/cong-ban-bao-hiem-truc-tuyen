@@ -20,7 +20,7 @@ return new class extends Migration
             $table->decimal('vat_rate', 5, 2);
             $table->unsignedBigInteger('vat_amount');
             $table->unsignedBigInteger('total_amount'); // base_fee + vat_amount
-            $table->timestamp('expires_at');
+            $table->dateTime('expires_at');
             $table->timestamps();
         });
     }

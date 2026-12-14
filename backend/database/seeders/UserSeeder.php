@@ -10,10 +10,15 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
+        // Doi email admin cu (neu co) sang admin@bhabc.com
+        User::query()
+            ->where('email', 'admin@baohiem-abc.local')
+            ->update(['email' => 'admin@bhabc.com']);
+
         $users = [
             [
                 'name' => 'Phạm Quốc Anh',
-                'email' => 'admin@baohiem-abc.local',
+                'email' => 'admin@bhabc.com',
                 'phone' => '0900000001',
                 'password' => Hash::make('Admin@123456'),
                 'role' => User::ROLE_ADMIN,

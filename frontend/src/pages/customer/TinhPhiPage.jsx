@@ -16,6 +16,7 @@ const DEFAULT_VEHICLE_TYPES = [
 ];
 
 const formatVnd = (n) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
+const VN_PLATE_REGEX = /^\d{2}[-\s]?[A-Z]{1,2}\d?[-\s]?(?:\d{3}\.\d{2}|\d{4,5})$/i;
 
 function getTodayIso() {
   const d = new Date();
@@ -65,6 +66,7 @@ export default function TinhPhiPage({ navigate }) {
   });
 
   const [licensePlate, setLicensePlate] = useState('59X1-234.56');
+  const [plateError, setPlateError] = useState('');
   const [startDate, setStartDate] = useState(todayIso);
   const [quote, setQuote] = useState(null);
   const [quoteError, setQuoteError] = useState('');
@@ -99,7 +101,17 @@ export default function TinhPhiPage({ navigate }) {
 
   // Goi POST /api/quotes de backend tinh phi & luu ma bao gia tu CSDL
   useEffect(() => {
-    if (!selectedTypeId || !startDate) return;
+    if (!selectedTypeId) return;
+    if (!startDate) {
+      setQuote(null);
+      setQuoteError('Vui lòng chọn ngày bắt đầu hiệu lực.');
+      return;
+    }
+    if (startDate < todayIso) {
+      setQuote(null);
+      setQuoteError('Ngày bắt đầu hiệu lực không được nằm trong quá khứ.');
+      return;
+    }
     let active = true;
     const timer = setTimeout(async () => {
       setQuoting(true);
@@ -151,6 +163,19 @@ export default function TinhPhiPage({ navigate }) {
 
   const handleBuyNow = async (e) => {
     e.preventDefault();
+    if (!startDate) {
+      setQuoteError('Vui lòng chọn ngày bắt đầu hiệu lực.');
+      return;
+    }
+    if (startDate < todayIso) {
+      setQuoteError('Ngày bắt đầu hiệu lực không được nằm trong quá khứ.');
+      return;
+    }
+    const cleanPlate = licensePlate.replace(/\s+/g, ' ').trim();
+    if (cleanPlate && !VN_PLATE_REGEX.test(cleanPlate)) {
+      setPlateError('Biển số xe không đúng định dạng Việt Nam (ví dụ: 59X1-234.56).');
+      return;
+    }
     if (quoteError) return;
 
     setSubmittingBuy(true);
@@ -161,16 +186,17 @@ export default function TinhPhiPage({ navigate }) {
           vehicle_type_id: selectedTypeId,
           years,
           start_date: startDate,
-          license_plate: licensePlate.trim() || null
+          license_plate: cleanPlate || null
         });
         setQuote(activeQuote);
       }
 
+      sessionStorage.removeItem('active_order');
       sessionStorage.setItem(
         'active_quote',
         JSON.stringify({
           ...activeQuote,
-          license_plate: licensePlate.trim()
+          license_plate: cleanPlate
         })
       );
 
@@ -290,9 +316,23 @@ export default function TinhPhiPage({ navigate }) {
                 <input
                   className="in"
                   value={licensePlate}
-                  onChange={(e) => setLicensePlate(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setLicensePlate(nextVal);
+                    const cleaned = nextVal.replace(/\s+/g, ' ').trim();
+                    if (cleaned && !VN_PLATE_REGEX.test(cleaned)) {
+                      setPlateError('Biển số xe không đúng định dạng Việt Nam (ví dụ: 59X1-234.56).');
+                    } else {
+                      setPlateError('');
+                    }
+                  }}
                   placeholder="Ví dụ: 59X1-234.56"
                 />
+                {plateError && (
+                  <span style={{ display: 'block', fontSize: '13px', color: '#A8251B', marginTop: '5px', paddingLeft: '14px' }}>
+                    {plateError}
+                  </span>
+                )}
               </label>
               <label>
                 <span className="lbl">Ngày bắt đầu hiệu lực</span>

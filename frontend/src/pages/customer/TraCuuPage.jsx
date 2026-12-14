@@ -9,7 +9,10 @@ const MODES = [
 
 export default function TraCuuPage() {
   const [modeIndex, setModeIndex] = useState(0);
-  const [query, setQuery] = useState(MODES[0].value);
+  const [query, setQuery] = useState(() => {
+    const codeFromUrl = new URLSearchParams(window.location.search).get('code');
+    return codeFromUrl ? codeFromUrl.trim() : MODES[0].value;
+  });
 
   const currentMode = MODES[modeIndex];
 
