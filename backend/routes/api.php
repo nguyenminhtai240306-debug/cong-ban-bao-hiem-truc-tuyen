@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ConfigController;
+use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\QuoteController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -18,6 +21,16 @@ Route::get('/health', function () {
     ]);
 });
 
+// CN1 & CN8: Cau hinh doanh nghiep & trang san pham xe may
+Route::get('/config/company', [ConfigController::class, 'company']);
+Route::get('/products/motorbike', [ProductController::class, 'motorbike']);
+Route::get('/products/motorbike/rules-pdf', [ProductController::class, 'motorbikeRulesPdf']);
+
+// CN2: Tinh phi dong tu CSDL & luu bao gia
+Route::post('/quotes', [QuoteController::class, 'store']);
+Route::get('/quotes/{quoteCode}', [QuoteController::class, 'show']);
+
+// CN3: Dang ky & dang nhap
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
