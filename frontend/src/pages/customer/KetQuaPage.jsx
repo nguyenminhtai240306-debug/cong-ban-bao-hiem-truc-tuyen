@@ -4,6 +4,10 @@ import Footer from '../../components/layout/Footer';
 import { useCompany } from '../../context/CompanyContext';
 import { getOrderApi } from '../../services/orderService';
 import { initiatePaymentApi } from '../../services/paymentService';
+import {
+  downloadCertificatePdfApi,
+  resendCertificateEmailApi
+} from '../../services/certificateService';
 
 const formatVnd = (n) => `${Math.round(n || 0).toLocaleString('vi-VN')} đ`;
 
@@ -38,7 +42,8 @@ export default function KetQuaPage({ navigate }) {
   const { company } = useCompany();
   const qrPath = useMemo(() => buildDemoQrPath(), []);
 
-  const orderCodeFromUrl = new URLSearchParams(window.location.search).get('order') || '';
+  const searchParams = new URLSearchParams(window.location.search);
+  const orderCodeFromUrl = searchParams.get('order') || searchParams.get('orderCode') || '';
   const fallbackOrderCode = (() => {
     try {
       return JSON.parse(sessionStorage.getItem('active_order') || 'null')?.order_code || '';
@@ -52,6 +57,10 @@ export default function KetQuaPage({ navigate }) {
   const [loading, setLoading] = useState(Boolean(orderCode));
   const [error, setError] = useState('');
   const [retrying, setRetrying] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [resendingEmail, setResendingEmail] = useState(false);
+  const [actionMsg, setActionMsg] = useState('');
+  const [actionErr, setActionErr] = useState('');
 
   // Chi doc trang thai that tu Backend (KHONG bao gio dung tham so tren Return URL de xac nhan thanh toan)
   useEffect(() => {
@@ -123,14 +132,46 @@ export default function KetQuaPage({ navigate }) {
     }
   };
 
+  const handleDownloadPdf = async (e) => {
+    e.preventDefault();
+    if (!order?.certificate_number) return;
+    setDownloadingPdf(true);
+    setActionErr('');
+    setActionMsg('');
+    try {
+      await downloadCertificatePdfApi(order.certificate_number);
+      setActionMsg(`Đã tải xuống tệp ${order.certificate_number}.pdf.`);
+    } catch (err) {
+      setActionErr(err.response?.data?.message || 'Không thể tải file PDF giấy chứng nhận. Vui lòng thử lại.');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleResendEmail = async () => {
+    if (!order?.certificate_number) return;
+    setResendingEmail(true);
+    setActionErr('');
+    setActionMsg('');
+    try {
+      const res = await resendCertificateEmailApi(order.certificate_number);
+      setActionMsg(res.message || `Đã gửi lại Giấy chứng nhận tới ${order.owner_email}.`);
+    } catch (err) {
+      setActionErr(err.response?.data?.message || 'Không thể gửi lại email lúc này. Vui lòng thử lại sau ít phút.');
+    } finally {
+      setResendingEmail(false);
+    }
+  };
+
   // Truong hop co don that nhung CHUA thanh toan (pending / failed / expired) -> hien trang thai thuc & nut thanh toan lai
   const showNonPaidState = order && order.status !== 'paid';
+  const isTravel = order?.product_type === 'travel';
   const paymentLabel =
     order?.payment_driver === 'momo' ? 'Ví MoMo (sandbox)' : 'Ví MoMo (thử)';
 
   return (
     <div style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', fontSize: '16px', lineHeight: 1.6, background: '#F5F5F5', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Header active="xe" />
+      <Header active={isTravel ? 'dulich' : 'xe'} />
 
       <div className="wrap" style={{ paddingTop: '40px', paddingBottom: '64px', display: 'flex', flexDirection: 'column', gap: '28px', flex: '1 1 auto', width: '100%' }}>
         {loading && (
@@ -195,7 +236,7 @@ export default function KetQuaPage({ navigate }) {
             <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '16px 24px', padding: '18px 20px', borderRadius: '14px', background: '#FAF9F7' }}>
               <div><dt className="k">Mã đơn</dt><dd className="v" style={{ margin: 0 }}>{order.order_code}</dd></div>
               <div><dt className="k">Số tiền</dt><dd className="v" style={{ margin: 0 }}>{formatVnd(order.total_amount)}</dd></div>
-              <div><dt className="k">Biển số</dt><dd className="v" style={{ margin: 0 }}>{order.license_plate}</dd></div>
+              <div><dt className="k">{isTravel ? 'Điểm đến' : 'Biển số'}</dt><dd className="v" style={{ margin: 0 }}>{isTravel ? order.destination : order.license_plate}</dd></div>
               <div><dt className="k">Giữ đơn đến</dt><dd className="v" style={{ margin: 0 }}>{order.expires_at_time}</dd></div>
             </dl>
 
@@ -304,29 +345,42 @@ export default function KetQuaPage({ navigate }) {
                 </div>
 
                 <h2 style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '18px', lineHeight: 1.4, fontWeight: 800, color: '#2F2E33', textAlign: 'center', margin: '24px auto 24px', maxWidth: '520px' }}>
-                  GIẤY CHỨNG NHẬN BẢO HIỂM BẮT BUỘC TRÁCH NHIỆM DÂN SỰ CỦA CHỦ XE MÔ TÔ, XE GẮN MÁY
+                  {isTravel
+                    ? 'GIẤY CHỨNG NHẬN BẢO HIỂM DU LỊCH TRONG NƯỚC'
+                    : 'GIẤY CHỨNG NHẬN BẢO HIỂM BẮT BUỘC TRÁCH NHIỆM DÂN SỰ CỦA CHỦ XE MÔ TÔ, XE GẮN MÁY'}
                 </h2>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px 32px' }}>
                   <dl style={{ flex: '1 1 340px', margin: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px 24px' }}>
                     <div>
-                      <dt className="k">Chủ xe</dt>
+                      <dt className="k">{isTravel ? 'Người mua / Đại diện' : 'Chủ xe'}</dt>
                       <dd className="v" style={{ margin: 0 }}>{order?.owner_name || 'Lê Minh Khoa'}</dd>
                     </div>
-                    <div>
-                      <dt className="k">Biển số</dt>
-                      <dd className="v" style={{ margin: 0 }}>{order?.license_plate || '59X1-234.56'}</dd>
-                    </div>
+                    {isTravel ? (
+                      <div>
+                        <dt className="k">Điểm đến</dt>
+                        <dd className="v" style={{ margin: 0 }}>
+                          {order.destination} ({order.travelers_count} người · {order.trip_days} ngày)
+                        </dd>
+                      </div>
+                    ) : (
+                      <div>
+                        <dt className="k">Biển số</dt>
+                        <dd className="v" style={{ margin: 0 }}>{order?.license_plate || '59X1-234.56'}</dd>
+                      </div>
+                    )}
                     <div style={{ gridColumn: '1 / -1' }}>
                       <dt className="k">Địa chỉ</dt>
                       <dd className="v" style={{ margin: 0 }}>{order?.owner_address || '12 Nguyễn Trãi, Phường Bến Thành, TP. Hồ Chí Minh'}</dd>
                     </div>
                     <div>
-                      <dt className="k">Loại xe</dt>
-                      <dd className="v" style={{ margin: 0 }}>{order?.vehicle_type_name || 'Mô tô 2 bánh trên 50 cc'}</dd>
+                      <dt className="k">{isTravel ? 'Gói bảo hiểm' : 'Loại xe'}</dt>
+                      <dd className="v" style={{ margin: 0 }}>
+                        {isTravel ? order.travel_package_name : order?.vehicle_type_name || 'Mô tô 2 bánh trên 50 cc'}
+                      </dd>
                     </div>
                     <div>
-                      <dt className="k">Phí (đã gồm VAT)</dt>
+                      <dt className="k">{isTravel ? 'Phí (0% VAT)' : 'Phí (đã gồm VAT)'}</dt>
                       <dd className="v" style={{ margin: 0 }}>{order ? formatVnd(order.total_amount) : '66.000 đ'}</dd>
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>
@@ -338,15 +392,37 @@ export default function KetQuaPage({ navigate }) {
                       </dd>
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>
-                      <dt className="k">Mức trách nhiệm</dt>
-                      <dd className="v" style={{ margin: 0 }}>Về người: 150.000.000 đ/người/vụ · Về tài sản: 50.000.000 đ/vụ</dd>
+                      <dt className="k">{isTravel ? 'Quyền lợi tối đa' : 'Mức trách nhiệm'}</dt>
+                      <dd className="v" style={{ margin: 0 }}>
+                        {isTravel
+                          ? `Tai nạn: ${order.travel_package_limits?.accident_limit || 'Theo gói'} · Y tế: ${order.travel_package_limits?.medical_limit || 'Theo gói'}`
+                          : 'Về người: 150.000.000 đ/người/vụ · Về tài sản: 50.000.000 đ/vụ'}
+                      </dd>
                     </div>
+                    {isTravel && Array.isArray(order.travelers) && order.travelers.length > 0 && (
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <dt className="k">Người được bảo hiểm ({order.travelers.length})</dt>
+                        <dd className="v" style={{ margin: 0 }}>
+                          {order.travelers.map((p) => p.name).filter(Boolean).join(', ')}
+                        </dd>
+                      </div>
+                    )}
                   </dl>
 
                   <figure style={{ flex: '0 0 168px', margin: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                    <svg width="160" height="160" viewBox="-2 -2 29 29" shapeRendering="crispEdges" role="img" aria-label="Mã QR tra cứu giấy chứng nhận" style={{ background: '#FFFFFF', border: '1px solid #ECE9E6', borderRadius: '8px' }}>
-                      <path d={qrPath} fill="#2F2E33" />
-                    </svg>
+                    {order?.certificate_qr_svg_data_uri ? (
+                      <img
+                        src={order.certificate_qr_svg_data_uri}
+                        width="160"
+                        height="160"
+                        alt="Mã QR tra cứu giấy chứng nhận"
+                        style={{ background: '#FFFFFF', border: '1px solid #ECE9E6', borderRadius: '8px', padding: '4px', boxSizing: 'border-box' }}
+                      />
+                    ) : (
+                      <svg width="160" height="160" viewBox="-2 -2 29 29" shapeRendering="crispEdges" role="img" aria-label="Mã QR tra cứu giấy chứng nhận" style={{ background: '#FFFFFF', border: '1px solid #ECE9E6', borderRadius: '8px' }}>
+                        <path d={qrPath} fill="#2F2E33" />
+                      </svg>
+                    )}
                     <figcaption style={{ fontSize: '13px', color: '#6B6B6B', textAlign: 'center' }}>Quét để kiểm tra hiệu lực</figcaption>
                   </figure>
                 </div>
@@ -359,20 +435,42 @@ export default function KetQuaPage({ navigate }) {
 
               <aside style={{ flex: '1 1 320px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 <div className="card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <a className="btn" href="#">
+                  {actionMsg && (
+                    <div role="status" style={{ padding: '10px 14px', borderRadius: '10px', background: '#E6F4EC', color: '#17663A', fontSize: '14px', fontWeight: 500 }}>
+                      {actionMsg}
+                    </div>
+                  )}
+                  {actionErr && (
+                    <div role="alert" style={{ padding: '10px 14px', borderRadius: '10px', background: '#FDE8E6', color: '#A8251B', fontSize: '14px', fontWeight: 500 }}>
+                      {actionErr}
+                    </div>
+                  )}
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={downloadingPdf || !order?.certificate_number}
+                    onClick={handleDownloadPdf}
+                    style={{ opacity: downloadingPdf || !order?.certificate_number ? 0.65 : 1 }}
+                  >
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
                     </svg>
-                    Tải giấy chứng nhận (PDF)
-                  </a>
-                  <button className="btn-o" type="button">
+                    {downloadingPdf ? 'Đang tải PDF...' : 'Tải giấy chứng nhận (PDF)'}
+                  </button>
+                  <button
+                    className="btn-o"
+                    type="button"
+                    disabled={resendingEmail || !order?.certificate_number}
+                    onClick={handleResendEmail}
+                    style={{ opacity: resendingEmail || !order?.certificate_number ? 0.65 : 1 }}
+                  >
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <rect x="2" y="4" width="20" height="16" rx="2" />
                       <path d="M22 6l-10 7L2 6" />
                     </svg>
-                    Gửi lại email
+                    {resendingEmail ? 'Đang gửi email...' : 'Gửi lại email'}
                   </button>
-                  <a className="btn-o" href="/TaiKhoan">Xem hợp đồng của tôi</a>
+                  <a className="btn-o" href="/TaiKhoan?tab=orders">Xem đơn hàng của tôi</a>
                 </div>
 
                 <div className="card" style={{ padding: '24px' }}>

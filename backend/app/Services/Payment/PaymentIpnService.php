@@ -2,6 +2,7 @@
 
 namespace App\Services\Payment;
 
+use App\Jobs\IssueCertificateJob;
 use App\Models\Certificate;
 use App\Models\IpnLog;
 use App\Models\Order;
@@ -209,11 +210,16 @@ class PaymentIpnService
 
             $certificate = Certificate::query()->create([
                 'order_id' => $order->id,
-                'certificate_number' => $this->generateCertificateNumber(),
+                'certificate_number' => $this->generateCertificateNumber($order),
                 'lookup_token' => bin2hex(random_bytes(32)),
                 'pdf_path' => null,
                 'issued_at' => $now,
             ]);
+
+            $certificateId = $certificate->id;
+            DB::afterCommit(static function () use ($certificateId) {
+                IssueCertificateJob::dispatch($certificateId);
+            });
 
             $this->recordLog(
                 driverName: $driver->driverName(),
@@ -253,10 +259,11 @@ class PaymentIpnService
             ->first();
     }
 
-    private function generateCertificateNumber(): string
+    private function generateCertificateNumber(Order $order): string
     {
         $year = now()->format('y');
-        $prefix = "ABC-XM-{$year}-";
+        $productCode = $order->isTravel() ? 'DL' : 'XM';
+        $prefix = "ABC-{$productCode}-{$year}-";
 
         $lastNumber = Certificate::query()
             ->where('certificate_number', 'like', $prefix.'%')

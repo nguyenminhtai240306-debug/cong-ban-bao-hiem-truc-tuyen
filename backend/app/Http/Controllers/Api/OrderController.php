@@ -8,7 +8,9 @@ use App\Models\CompanySetting;
 use App\Models\Order;
 use App\Models\PhoneOtp;
 use App\Models\Quote;
+use App\Models\TravelPackage;
 use App\Models\VehicleType;
+use App\Services\CertificateService;
 use App\Services\PricingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,8 +19,10 @@ use Illuminate\Support\Str;
 
 class OrderController extends Controller
 {
-    public function __construct(private readonly PricingService $pricingService)
-    {
+    public function __construct(
+        private readonly PricingService $pricingService,
+        private readonly CertificateService $certificateService
+    ) {
     }
 
     public function store(CreateOrderRequest $request): JsonResponse
@@ -45,6 +49,7 @@ class OrderController extends Controller
         }
 
         $quote = null;
+        $productType = $validated['product_type'] ?? Order::PRODUCT_MOTORBIKE;
 
         if (! empty($validated['quote_code'])) {
             $quote = Quote::query()->where('quote_code', $validated['quote_code'])->first();
@@ -66,59 +71,150 @@ class OrderController extends Controller
                     'errors' => ['start_date' => ['Ngày bắt đầu hiệu lực không được nằm trong quá khứ.']],
                 ], 422);
             }
-
-            $vehicleType = VehicleType::query()->where('is_active', true)->find($quote->vehicle_type_id);
-            if (! $vehicleType) {
-                return response()->json([
-                    'message' => 'Loại xe trong báo giá hiện không còn áp dụng.',
-                    'errors' => ['vehicle_type_id' => ['Loại xe không hợp lệ hoặc đã ngừng áp dụng.']],
-                ], 422);
-            }
-
-            $years = (int) $quote->years;
-            $startDate = $quote->start_date->copy();
-        } else {
-            $vehicleType = VehicleType::query()
-                ->where('is_active', true)
-                ->findOrFail($validated['vehicle_type_id']);
-            $years = (int) $validated['years'];
-            $startDate = Carbon::parse($validated['start_date']);
+            $productType = $quote->product_type ?: Order::PRODUCT_MOTORBIKE;
         }
 
-        // Luon tinh lai phi o backend tu bang phi trong CSDL (khong tin gia client gui len)
-        $calc = $this->pricingService->calculate($vehicleType, $years, $startDate);
         $settings = CompanySetting::current();
         $holdMinutes = (int) config('payment.order_hold_minutes', 30);
 
-        $order = Order::query()->create([
-            'order_code' => $this->generateOrderCode(),
-            'user_id' => $request->user()->id,
-            'quote_id' => $quote?->id,
-            'vehicle_type_id' => $vehicleType->id,
-            'vehicle_type_name' => $vehicleType->name,
-            'years' => $calc['years'],
-            'start_date' => $calc['start_date']->toDateString(),
-            'end_date' => $calc['end_date']->toDateString(),
-            'unit_price' => $calc['unit_price'],
-            'base_fee' => $calc['base_fee'],
-            'vat_rate' => $calc['vat_rate'],
-            'vat_amount' => $calc['vat_amount'],
-            'total_amount' => $calc['total_amount'],
+        if ($productType === Order::PRODUCT_TRAVEL) {
+            if ($quote) {
+                $package = TravelPackage::query()->where('is_active', true)->find($quote->travel_package_id);
+                if (! $package) {
+                    return response()->json([
+                        'message' => 'Gói bảo hiểm du lịch trong báo giá hiện không còn áp dụng.',
+                        'errors' => ['travel_package_id' => ['Gói bảo hiểm du lịch không hợp lệ hoặc đã ngừng áp dụng.']],
+                    ], 422);
+                }
+                $tripDays = (int) $quote->trip_days;
+                $travelersCount = (int) $quote->travelers_count;
+                $startDate = $quote->start_date->copy();
+            } else {
+                $package = TravelPackage::query()->where('is_active', true)->findOrFail($validated['travel_package_id']);
+                $tripDays = (int) $validated['trip_days'];
+                $travelersCount = (int) $validated['travelers_count'];
+                $startDate = Carbon::parse($validated['start_date']);
+            }
 
-            'owner_name' => $validated['owner_name'],
-            'owner_phone' => $validated['owner_phone'],
-            'owner_email' => $validated['owner_email'],
-            'owner_address' => $validated['owner_address'],
-            'license_plate' => $validated['license_plate'] ?? 'CHƯA CẤP',
-            'chassis_number' => $validated['chassis_number'] ?? null,
-            'engine_number' => $validated['engine_number'] ?? null,
+            // Luon tinh lai phi o backend tu bang travel_packages
+            $calc = $this->pricingService->calculateTravel($package, $tripDays, $travelersCount, $startDate);
 
-            'policy_rules_version' => $settings->policy_rules_version,
-            'agreed_terms_at' => now(),
+            $travelers = [];
+            if (! empty($validated['travelers']) && is_array($validated['travelers'])) {
+                foreach ($validated['travelers'] as $person) {
+                    $travelers[] = [
+                        'name' => trim((string) ($person['name'] ?? '')),
+                        'id_number' => isset($person['id_number']) && trim((string) $person['id_number']) !== ''
+                            ? mb_strtoupper(trim((string) $person['id_number']))
+                            : null,
+                        'dob' => $person['dob'] ?? null,
+                    ];
+                }
+            }
+            if ($travelers === []) {
+                $travelers[] = [
+                    'name' => $validated['owner_name'],
+                    'id_number' => null,
+                    'dob' => null,
+                ];
+            }
 
-            'status' => Order::STATUS_PENDING,
-            'expires_at' => now()->addMinutes($holdMinutes),
-        ]);
+            $order = Order::query()->create([
+                'order_code' => $this->generateOrderCode(),
+                'user_id' => $user->id,
+                'quote_id' => $quote?->id,
+                'product_type' => Order::PRODUCT_TRAVEL,
+                'vehicle_type_id' => null,
+                'travel_package_id' => $package->id,
+                'vehicle_type_name' => null,
+                'travel_package_name' => $package->name,
+                'years' => null,
+                'trip_days' => $calc['trip_days'],
+                'travelers_count' => $calc['travelers_count'],
+                'destination' => $validated['destination'],
+                'start_date' => $calc['start_date']->toDateString(),
+                'end_date' => $calc['end_date']->toDateString(),
+                'unit_price' => $calc['unit_price'],
+                'base_fee' => $calc['base_fee'],
+                'vat_rate' => $calc['vat_rate'],
+                'vat_amount' => $calc['vat_amount'],
+                'total_amount' => $calc['total_amount'],
+
+                'owner_name' => $validated['owner_name'],
+                'owner_phone' => $validated['owner_phone'],
+                'owner_email' => $validated['owner_email'],
+                'owner_address' => $validated['owner_address'],
+                'license_plate' => null,
+                'chassis_number' => null,
+                'engine_number' => null,
+                'travelers' => $travelers,
+
+                'policy_rules_version' => 'QT-DL-2027.1',
+                'agreed_terms_at' => now(),
+
+                'status' => Order::STATUS_PENDING,
+                'expires_at' => now()->addMinutes($holdMinutes),
+            ]);
+            $order->load('travelPackage');
+        } else {
+            if ($quote) {
+                $vehicleType = VehicleType::query()->where('is_active', true)->find($quote->vehicle_type_id);
+                if (! $vehicleType) {
+                    return response()->json([
+                        'message' => 'Loại xe trong báo giá hiện không còn áp dụng.',
+                        'errors' => ['vehicle_type_id' => ['Loại xe không hợp lệ hoặc đã ngừng áp dụng.']],
+                    ], 422);
+                }
+                $years = (int) $quote->years;
+                $startDate = $quote->start_date->copy();
+            } else {
+                $vehicleType = VehicleType::query()
+                    ->where('is_active', true)
+                    ->findOrFail($validated['vehicle_type_id']);
+                $years = (int) $validated['years'];
+                $startDate = Carbon::parse($validated['start_date']);
+            }
+
+            // Luon tinh lai phi o backend tu bang phi trong CSDL (khong tin gia client gui len)
+            $calc = $this->pricingService->calculate($vehicleType, $years, $startDate);
+
+            $order = Order::query()->create([
+                'order_code' => $this->generateOrderCode(),
+                'user_id' => $user->id,
+                'quote_id' => $quote?->id,
+                'product_type' => Order::PRODUCT_MOTORBIKE,
+                'vehicle_type_id' => $vehicleType->id,
+                'travel_package_id' => null,
+                'vehicle_type_name' => $vehicleType->name,
+                'travel_package_name' => null,
+                'years' => $calc['years'],
+                'trip_days' => null,
+                'travelers_count' => null,
+                'destination' => null,
+                'start_date' => $calc['start_date']->toDateString(),
+                'end_date' => $calc['end_date']->toDateString(),
+                'unit_price' => $calc['unit_price'],
+                'base_fee' => $calc['base_fee'],
+                'vat_rate' => $calc['vat_rate'],
+                'vat_amount' => $calc['vat_amount'],
+                'total_amount' => $calc['total_amount'],
+
+                'owner_name' => $validated['owner_name'],
+                'owner_phone' => $validated['owner_phone'],
+                'owner_email' => $validated['owner_email'],
+                'owner_address' => $validated['owner_address'],
+                'license_plate' => $validated['license_plate'] ?? 'CHƯA CẤP',
+                'chassis_number' => $validated['chassis_number'] ?? null,
+                'engine_number' => $validated['engine_number'] ?? null,
+                'travelers' => null,
+
+                'policy_rules_version' => $settings->policy_rules_version,
+                'agreed_terms_at' => now(),
+
+                'status' => Order::STATUS_PENDING,
+                'expires_at' => now()->addMinutes($holdMinutes),
+            ]);
+        }
 
         // Tu dong luu SDT (da xac thuc) va dia chi vao tai khoan de cac lan mua sau tu dien san
         $user->update([
@@ -138,7 +234,7 @@ class OrderController extends Controller
     public function show(Request $request, string $orderCode): JsonResponse
     {
         $order = Order::query()
-            ->with(['certificate', 'quote', 'paymentTransactions'])
+            ->with(['certificate', 'quote', 'paymentTransactions', 'travelPackage'])
             ->where('order_code', $orderCode)
             ->first();
 
@@ -165,7 +261,7 @@ class OrderController extends Controller
         }
 
         return response()->json([
-            'order' => $this->formatOrder($order),
+            'order' => $this->formatOrder($order, includeQr: true),
         ]);
     }
 
@@ -189,7 +285,7 @@ class OrderController extends Controller
         ];
 
         $allUserOrders = Order::query()
-            ->with(['certificate', 'quote', 'paymentTransactions'])
+            ->with(['certificate', 'quote', 'paymentTransactions', 'travelPackage'])
             ->where('user_id', $user->id)
             ->latest('id')
             ->get();
@@ -223,7 +319,7 @@ class OrderController extends Controller
         return $code;
     }
 
-    private function formatOrder(Order $order): array
+    private function formatOrder(Order $order, bool $includeQr = false): array
     {
         $remainingSeconds = $order->status === Order::STATUS_PAID
             ? 0
@@ -233,13 +329,35 @@ class OrderController extends Controller
             ? $order->paymentTransactions->sortByDesc('id')->first()
             : null;
 
+        $cert = $order->relationLoaded('certificate') ? $order->certificate : null;
+        $qrDataUri = null;
+        $lookupUrl = null;
+        if ($cert && $includeQr) {
+            $lookupUrl = $this->certificateService->buildLookupUrl($cert);
+            $qrDataUri = $this->certificateService->generateQrDataUri($cert, 160);
+        } elseif ($cert) {
+            $lookupUrl = $this->certificateService->buildLookupUrl($cert);
+        }
+
         return [
             'id' => $order->id,
             'order_code' => $order->order_code,
             'quote_code' => $order->quote?->quote_code,
+            'product_type' => $order->product_type ?? Order::PRODUCT_MOTORBIKE,
             'vehicle_type_id' => $order->vehicle_type_id,
             'vehicle_type_name' => $order->vehicle_type_name,
-            'years' => (int) $order->years,
+            'travel_package_id' => $order->travel_package_id,
+            'travel_package_name' => $order->travel_package_name,
+            'travel_package_limits' => $order->travelPackage ? [
+                'accident_limit' => $order->travelPackage->accident_limit,
+                'medical_limit' => $order->travelPackage->medical_limit,
+                'delay_limit' => $order->travelPackage->delay_limit,
+            ] : null,
+            'years' => $order->years !== null ? (int) $order->years : null,
+            'trip_days' => $order->trip_days !== null ? (int) $order->trip_days : null,
+            'travelers_count' => $order->travelers_count !== null ? (int) $order->travelers_count : null,
+            'destination' => $order->destination,
+            'travelers' => $order->travelers,
             'start_date' => $order->start_date->toDateString(),
             'end_date' => $order->end_date->toDateString(),
             'start_date_formatted' => $order->start_date->format('d/m/Y'),
@@ -266,8 +384,12 @@ class OrderController extends Controller
             'paid_at' => $order->paid_at?->toIso8601String(),
             'paid_at_formatted' => $order->paid_at?->format('H:i, d/m/Y'),
             'payment_driver' => $latestTx?->driver ?? config('payment.driver', 'fake'),
-            'certificate_number' => $order->certificate?->certificate_number,
-            'certificate_issued_at_formatted' => $order->certificate?->issued_at?->format('H:i \\n\\g\\à\\y d/m/Y'),
+            'certificate_number' => $cert?->certificate_number,
+            'certificate_issued_at_formatted' => $cert?->issued_at?->format('H:i \\n\\g\\à\\y d/m/Y'),
+            'certificate_lookup_url' => $lookupUrl,
+            'certificate_qr_svg_data_uri' => $qrDataUri,
+            'certificate_pdf_ready' => (bool) $cert?->pdf_path,
+            'certificate_email_sent_at' => $cert?->email_sent_at?->toIso8601String(),
         ];
     }
 }

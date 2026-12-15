@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Quote\CreateQuoteRequest;
 use App\Models\Quote;
+use App\Models\TravelPackage;
 use App\Models\VehicleType;
 use App\Services\PricingService;
 use Illuminate\Http\JsonResponse;
@@ -19,12 +20,32 @@ class QuoteController extends Controller
     public function store(CreateQuoteRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        $startDate = Carbon::parse($validated['start_date']);
+
+        if (($validated['product_type'] ?? Quote::PRODUCT_MOTORBIKE) === Quote::PRODUCT_TRAVEL) {
+            $package = TravelPackage::query()
+                ->where('is_active', true)
+                ->findOrFail($validated['travel_package_id']);
+
+            $quote = $this->pricingService->createTravelQuote(
+                $package,
+                (int) $validated['trip_days'],
+                (int) $validated['travelers_count'],
+                $startDate,
+                $validated['destination'] ?? null
+            );
+            $quote->load('travelPackage');
+
+            return response()->json([
+                'message' => 'Tính phí bảo hiểm du lịch và tạo báo giá thành công.',
+                'quote' => $this->formatQuote($quote),
+            ], 201);
+        }
 
         $vehicleType = VehicleType::query()
             ->where('is_active', true)
             ->findOrFail($validated['vehicle_type_id']);
 
-        $startDate = Carbon::parse($validated['start_date']);
         $quote = $this->pricingService->createQuote(
             $vehicleType,
             (int) $validated['years'],
@@ -42,7 +63,7 @@ class QuoteController extends Controller
     public function show(string $quoteCode): JsonResponse
     {
         $quote = Quote::query()
-            ->with('vehicleType')
+            ->with(['vehicleType', 'travelPackage'])
             ->where('quote_code', $quoteCode)
             ->first();
 
@@ -68,10 +89,17 @@ class QuoteController extends Controller
         return [
             'id' => $quote->id,
             'quote_code' => $quote->quote_code,
+            'product_type' => $quote->product_type ?? Quote::PRODUCT_MOTORBIKE,
             'vehicle_type_id' => $quote->vehicle_type_id,
             'vehicle_type_code' => $quote->vehicleType?->code,
             'vehicle_type_name' => $quote->vehicleType?->name,
-            'years' => (int) $quote->years,
+            'travel_package_id' => $quote->travel_package_id,
+            'travel_package_code' => $quote->travelPackage?->code,
+            'travel_package_name' => $quote->travelPackage?->name,
+            'years' => $quote->years !== null ? (int) $quote->years : null,
+            'trip_days' => $quote->trip_days !== null ? (int) $quote->trip_days : null,
+            'travelers_count' => $quote->travelers_count !== null ? (int) $quote->travelers_count : null,
+            'destination' => $quote->destination,
             'start_date' => $quote->start_date->toDateString(),
             'end_date' => $quote->end_date->toDateString(),
             'start_date_formatted' => $quote->start_date->format('d/m/Y'),

@@ -14,6 +14,7 @@ use Database\Seeders\CompanySettingSeeder;
 use Database\Seeders\VehicleTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class PaymentAndIpnTest extends TestCase
@@ -27,6 +28,7 @@ class PaymentAndIpnTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Queue::fake();
         $this->seed([
             CompanySettingSeeder::class,
             VehicleTypeSeeder::class,

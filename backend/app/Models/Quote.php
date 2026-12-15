@@ -8,10 +8,18 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Quote extends Model
 {
+    public const PRODUCT_MOTORBIKE = 'motorbike';
+    public const PRODUCT_TRAVEL = 'travel';
+
     protected $fillable = [
         'quote_code',
+        'product_type',
         'vehicle_type_id',
+        'travel_package_id',
         'years',
+        'trip_days',
+        'travelers_count',
+        'destination',
         'start_date',
         'end_date',
         'unit_price',
@@ -26,6 +34,8 @@ class Quote extends Model
     {
         return [
             'years' => 'integer',
+            'trip_days' => 'integer',
+            'travelers_count' => 'integer',
             'start_date' => 'date',
             'end_date' => 'date',
             'unit_price' => 'integer',
@@ -37,6 +47,11 @@ class Quote extends Model
         ];
     }
 
+    public function isTravel(): bool
+    {
+        return $this->product_type === self::PRODUCT_TRAVEL;
+    }
+
     public function isExpired(): bool
     {
         return $this->expires_at->isPast();
@@ -45,6 +60,11 @@ class Quote extends Model
     public function vehicleType(): BelongsTo
     {
         return $this->belongsTo(VehicleType::class);
+    }
+
+    public function travelPackage(): BelongsTo
+    {
+        return $this->belongsTo(TravelPackage::class);
     }
 
     public function orders(): HasMany

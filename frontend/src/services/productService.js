@@ -12,6 +12,11 @@ export async function getMotorbikeProductApi() {
   return data;
 }
 
+export async function getTravelProductApi() {
+  const { data } = await api.get('/products/travel');
+  return data;
+}
+
 export async function createQuoteApi(payload) {
   const { data } = await api.post('/quotes', payload);
   return data.quote;
@@ -24,4 +29,8 @@ export async function getQuoteApi(quoteCode) {
 
 export function getPolicyRulesPdfUrl() {
   return `${API_BASE_URL}/products/motorbike/rules-pdf`;
+}
+
+export function getTravelPolicyRulesPdfUrl() {
+  return `${API_BASE_URL}/products/travel/rules-pdf`;
 }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CertificateController;
 use App\Http\Controllers\Api\ConfigController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
@@ -25,10 +26,12 @@ Route::get('/health', function () {
     ]);
 });
 
-// CN1 & CN8: Cau hinh doanh nghiep & trang san pham xe may
+// CN1 & CN8: Cau hinh doanh nghiep & trang san pham xe may + du lich trong nuoc
 Route::get('/config/company', [ConfigController::class, 'company']);
 Route::get('/products/motorbike', [ProductController::class, 'motorbike']);
 Route::get('/products/motorbike/rules-pdf', [ProductController::class, 'motorbikeRulesPdf']);
+Route::get('/products/travel', [ProductController::class, 'travel']);
+Route::get('/products/travel/rules-pdf', [ProductController::class, 'travelRulesPdf']);
 
 // CN2: Tinh phi dong tu CSDL & luu bao gia
 Route::post('/quotes', [QuoteController::class, 'store']);
@@ -65,6 +68,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/orders/{orderCode}', [OrderController::class, 'show']);
         Route::post('/orders/{orderCode}/pay', [PaymentController::class, 'pay']);
         Route::post('/payments/fake/simulate', [PaymentController::class, 'simulateFake']);
+
+        // CN5: Tai PDF Giay chung nhan & gui lai email
+        Route::get('/certificates/{certificateNumber}/download', [CertificateController::class, 'download']);
+        Route::post('/certificates/{certificateNumber}/resend-email', [CertificateController::class, 'resendEmail'])->middleware('throttle:5,1');
 
         Route::prefix('my')->group(function () {
             Route::get('/profile', [ProfileController::class, 'show']);

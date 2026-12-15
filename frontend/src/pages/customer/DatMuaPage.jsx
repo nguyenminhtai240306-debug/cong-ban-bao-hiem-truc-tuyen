@@ -6,7 +6,8 @@ import { useCompany } from '../../context/CompanyContext';
 import {
   getMotorbikeProductApi,
   getPolicyRulesPdfUrl,
-  getQuoteApi
+  getQuoteApi,
+  getTravelPolicyRulesPdfUrl
 } from '../../services/productService';
 import { createOrderApi, getOrderApi } from '../../services/orderService';
 import { initiatePaymentApi } from '../../services/paymentService';
@@ -50,18 +51,17 @@ function formatCountdown(seconds) {
   return `${mins}:${secs}`;
 }
 
-function validateOrderForm(form) {
+function validateOrderForm(form, isTravel = false) {
   const errors = {};
   const name = form.owner_name.trim();
   const phoneClean = normalizeVnPhone(form.owner_phone);
   const email = form.owner_email.trim();
   const address = form.owner_address.trim();
-  const plate = form.license_plate.replace(/\s+/g, ' ').trim();
-  const chassis = form.chassis_number.trim();
-  const engine = form.engine_number.trim();
 
   if (name.length < 2) {
-    errors.owner_name = 'Vui lòng nhập họ và tên chủ xe (ít nhất 2 ký tự).';
+    errors.owner_name = isTravel
+      ? 'Vui lòng nhập họ và tên người mua / đại diện (ít nhất 2 ký tự).'
+      : 'Vui lòng nhập họ và tên chủ xe (ít nhất 2 ký tự).';
   }
   if (!VN_PHONE_REGEX.test(phoneClean)) {
     errors.owner_phone = 'Số điện thoại không đúng đầu số nhà mạng Việt Nam (10 số).';
@@ -70,25 +70,42 @@ function validateOrderForm(form) {
     errors.owner_email = 'Địa chỉ email không đúng định dạng.';
   }
   if (address.length < 5) {
-    errors.owner_address = 'Vui lòng nhập đầy đủ địa chỉ chủ xe.';
+    errors.owner_address = 'Vui lòng nhập đầy đủ địa chỉ liên hệ.';
   }
 
-  if (plate) {
-    if (!VN_PLATE_REGEX.test(plate)) {
-      errors.license_plate = 'Biển số xe không đúng định dạng Việt Nam (ví dụ: 59X1-234.56 hoặc 29AA-123.45).';
+  if (isTravel) {
+    if (!form.destination || form.destination.trim().length < 2) {
+      errors.destination = 'Vui lòng nhập điểm đến trong nước (ví dụ: Đà Lạt, Phú Quốc...).';
     }
-    if (chassis && !SERIAL_REGEX.test(chassis)) {
-      errors.chassis_number = 'Số khung chỉ gồm chữ không dấu, số, dấu gạch ngang (tối thiểu 5 ký tự).';
-    }
-    if (engine && !SERIAL_REGEX.test(engine)) {
-      errors.engine_number = 'Số máy chỉ gồm chữ không dấu, số, dấu gạch ngang (tối thiểu 5 ký tự).';
+    if (Array.isArray(form.travelers)) {
+      form.travelers.forEach((p, idx) => {
+        if (!p.name || p.name.trim().length < 2) {
+          errors[`travelers.${idx}.name`] = `Vui lòng nhập họ và tên người thứ ${idx + 1}.`;
+        }
+      });
     }
   } else {
-    if (!SERIAL_REGEX.test(chassis)) {
-      errors.chassis_number = 'Chưa có biển số thì vui lòng nhập số khung (ít nhất 5 ký tự chữ/số).';
-    }
-    if (!SERIAL_REGEX.test(engine)) {
-      errors.engine_number = 'Chưa có biển số thì vui lòng nhập số máy (ít nhất 5 ký tự chữ/số).';
+    const plate = form.license_plate.replace(/\s+/g, ' ').trim();
+    const chassis = form.chassis_number.trim();
+    const engine = form.engine_number.trim();
+
+    if (plate) {
+      if (!VN_PLATE_REGEX.test(plate)) {
+        errors.license_plate = 'Biển số xe không đúng định dạng Việt Nam (ví dụ: 59X1-234.56 hoặc 29AA-123.45).';
+      }
+      if (chassis && !SERIAL_REGEX.test(chassis)) {
+        errors.chassis_number = 'Số khung chỉ gồm chữ không dấu, số, dấu gạch ngang (tối thiểu 5 ký tự).';
+      }
+      if (engine && !SERIAL_REGEX.test(engine)) {
+        errors.engine_number = 'Số máy chỉ gồm chữ không dấu, số, dấu gạch ngang (tối thiểu 5 ký tự).';
+      }
+    } else {
+      if (!SERIAL_REGEX.test(chassis)) {
+        errors.chassis_number = 'Chưa có biển số thì vui lòng nhập số khung (ít nhất 5 ký tự chữ/số).';
+      }
+      if (!SERIAL_REGEX.test(engine)) {
+        errors.engine_number = 'Chưa có biển số thì vui lòng nhập số máy (ít nhất 5 ký tự chữ/số).';
+      }
     }
   }
 
@@ -136,15 +153,29 @@ export default function DatMuaPage({ navigate }) {
     return 1800;
   });
 
-  const [form, setForm] = useState({
-    owner_name: user?.name || '',
-    owner_phone: user?.phone || '',
-    owner_email: user?.email || '',
-    owner_address: user?.address || '',
-    license_plate: quoteInfo?.license_plate || '59X1-234.56',
-    chassis_number: '',
-    engine_number: '',
-    agreed_terms: false
+  const [form, setForm] = useState(() => {
+    const isTravelInit = (createdOrder?.product_type || quoteInfo?.product_type) === 'travel';
+    const count = Math.min(10, Math.max(1, Number(createdOrder?.travelers_count || quoteInfo?.travelers_count || 1)));
+    const initialTravelers = isTravelInit
+      ? Array.from({ length: count }, (_, idx) => ({
+          name: idx === 0 ? user?.name || '' : '',
+          id_number: '',
+          dob: ''
+        }))
+      : [];
+
+    return {
+      owner_name: user?.name || '',
+      owner_phone: user?.phone || '',
+      owner_email: user?.email || '',
+      owner_address: user?.address || '',
+      license_plate: quoteInfo?.license_plate || '59X1-234.56',
+      chassis_number: '',
+      engine_number: '',
+      destination: createdOrder?.destination || quoteInfo?.destination || 'Đà Lạt',
+      travelers: initialTravelers,
+      agreed_terms: false
+    };
   });
 
   const [fieldErrors, setFieldErrors] = useState({});
@@ -359,12 +390,45 @@ export default function DatMuaPage({ navigate }) {
     if (statusMessage) setStatusMessage('');
   };
 
+  const isTravel = (createdOrder?.product_type || quoteInfo?.product_type) === 'travel';
+  const activeRulesPdfUrl = isTravel ? getTravelPolicyRulesPdfUrl() : rulesPdfUrl;
+
+  // Dong bo so dong nguoi duoc bao hiem khi bao gia du lich cap nhat tu backend
+  useEffect(() => {
+    if (!isTravel) return;
+    const targetCount = Math.min(
+      10,
+      Math.max(1, Number(createdOrder?.travelers_count || quoteInfo?.travelers_count || 1))
+    );
+    setForm((prev) => {
+      const current = Array.isArray(prev.travelers) ? prev.travelers : [];
+      if (current.length === targetCount) return prev;
+      const next = Array.from({ length: targetCount }, (_, idx) => {
+        if (current[idx]) return current[idx];
+        return { name: idx === 0 ? prev.owner_name || user?.name || '' : '', id_number: '', dob: '' };
+      });
+      return { ...prev, travelers: next };
+    });
+  }, [isTravel, createdOrder?.travelers_count, quoteInfo?.travelers_count, user?.name]);
+
+  const handleTravelerChange = (idx, field, val) => {
+    setForm((prev) => {
+      const next = [...(prev.travelers || [])];
+      next[idx] = { ...(next[idx] || { name: '', id_number: '', dob: '' }), [field]: val };
+      return { ...prev, travelers: next };
+    });
+    const errKey = `travelers.${idx}.${field}`;
+    if (fieldErrors[errKey]) {
+      setFieldErrors((prev) => ({ ...prev, [errKey]: undefined }));
+    }
+  };
+
   const handleCreateOrder = async (e) => {
     e.preventDefault();
     setStatusMessage('');
     setGeneralError('');
 
-    const clientErrors = validateOrderForm(form);
+    const clientErrors = validateOrderForm(form, isTravel);
     if (!clientErrors.owner_phone && !isCurrentPhoneVerified) {
       clientErrors.owner_phone = 'Vui lòng xác thực số điện thoại bằng mã OTP trước khi đặt mua.';
     }
@@ -377,20 +441,41 @@ export default function DatMuaPage({ navigate }) {
     setSubmitting(true);
     setFieldErrors({});
     try {
-      const payload = {
-        quote_code: quoteInfo?.quote_code || undefined,
-        vehicle_type_id: quoteInfo?.quote_code ? undefined : fallbackVehicle.id,
-        years: quoteInfo?.quote_code ? undefined : 1,
-        start_date: quoteInfo?.quote_code ? undefined : getTodayIso(),
-        owner_name: form.owner_name.trim(),
-        owner_phone: form.owner_phone.trim(),
-        owner_email: form.owner_email.trim(),
-        owner_address: form.owner_address.trim(),
-        license_plate: form.license_plate.trim() || null,
-        chassis_number: form.chassis_number.trim() || null,
-        engine_number: form.engine_number.trim() || null,
-        agreed_terms: form.agreed_terms
-      };
+      const payload = isTravel
+        ? {
+            product_type: 'travel',
+            quote_code: quoteInfo?.quote_code || undefined,
+            travel_package_id: quoteInfo?.quote_code ? undefined : quoteInfo?.travel_package_id || 1,
+            trip_days: quoteInfo?.quote_code ? undefined : quoteInfo?.trip_days || 4,
+            travelers_count: quoteInfo?.quote_code ? undefined : quoteInfo?.travelers_count || 1,
+            start_date: quoteInfo?.quote_code ? undefined : getTodayIso(),
+            destination: form.destination.trim(),
+            travelers: (form.travelers || []).map((p) => ({
+              name: p.name.trim(),
+              id_number: p.id_number?.trim() || null,
+              dob: p.dob || null
+            })),
+            owner_name: form.owner_name.trim(),
+            owner_phone: form.owner_phone.trim(),
+            owner_email: form.owner_email.trim(),
+            owner_address: form.owner_address.trim(),
+            agreed_terms: form.agreed_terms
+          }
+        : {
+            product_type: 'motorbike',
+            quote_code: quoteInfo?.quote_code || undefined,
+            vehicle_type_id: quoteInfo?.quote_code ? undefined : fallbackVehicle.id,
+            years: quoteInfo?.quote_code ? undefined : 1,
+            start_date: quoteInfo?.quote_code ? undefined : getTodayIso(),
+            owner_name: form.owner_name.trim(),
+            owner_phone: form.owner_phone.trim(),
+            owner_email: form.owner_email.trim(),
+            owner_address: form.owner_address.trim(),
+            license_plate: form.license_plate.trim() || null,
+            chassis_number: form.chassis_number.trim() || null,
+            engine_number: form.engine_number.trim() || null,
+            agreed_terms: form.agreed_terms
+          };
 
       const order = await createOrderApi(payload);
       updateUserState({
@@ -439,15 +524,19 @@ export default function DatMuaPage({ navigate }) {
 
   const displayVehicleName =
     createdOrder?.vehicle_type_name || quoteInfo?.vehicle_type_name || fallbackVehicle.name;
+  const displayTravelPkgName =
+    createdOrder?.travel_package_name || quoteInfo?.travel_package_name || 'Gói Cơ bản';
+  const displayTripDays = createdOrder?.trip_days || quoteInfo?.trip_days || 4;
+  const displayTravelersCount = createdOrder?.travelers_count || quoteInfo?.travelers_count || 1;
   const displayYears = createdOrder?.years || quoteInfo?.years || 1;
   const displayStartText =
     createdOrder?.start_date_formatted || quoteInfo?.start_date_formatted || getTodayIso().split('-').reverse().join('/');
   const displayEndText =
-    createdOrder?.end_date_formatted || quoteInfo?.end_date_formatted || 'sau 1 năm';
+    createdOrder?.end_date_formatted || quoteInfo?.end_date_formatted || (isTravel ? `${displayTripDays} ngày` : 'sau 1 năm');
   const displayBaseFee =
     createdOrder?.base_fee ?? quoteInfo?.base_fee ?? fallbackVehicle.annual_price;
   const displayVatRate =
-    createdOrder?.vat_rate ?? quoteInfo?.vat_rate ?? company.vat_rate ?? 10;
+    createdOrder?.vat_rate ?? quoteInfo?.vat_rate ?? (isTravel ? 0 : company.vat_rate ?? 10);
   const displayVatAmount =
     createdOrder?.vat_amount ??
     quoteInfo?.vat_amount ??
@@ -470,7 +559,7 @@ export default function DatMuaPage({ navigate }) {
 
   return (
     <div style={{ fontFamily: 'Roboto, Arial, sans-serif', color: '#4A4A4A', fontSize: '16px', lineHeight: 1.6, background: '#F5F5F5' }}>
-      <Header active="xe" locked={submitting} />
+      <Header active={isTravel ? 'dulich' : 'xe'} locked={submitting} />
 
       <div style={{ background: '#FFFFFF', borderBottom: '1px solid #ECE9E6' }}>
         <ol aria-label="Các bước mua" className="wrap" style={{ listStyle: 'none', margin: '0 auto', paddingTop: '20px', paddingBottom: '20px', display: 'flex', flexWrap: 'wrap', gap: '10px 0', alignItems: 'center' }}>
@@ -515,7 +604,7 @@ export default function DatMuaPage({ navigate }) {
           )}
 
           <section className="card" style={{ padding: '28px' }}>
-            <h2 className="ct">Chủ xe, người nhận giấy chứng nhận</h2>
+            <h2 className="ct">{isTravel ? 'Người mua / đại diện đoàn (nhận giấy chứng nhận)' : 'Chủ xe, người nhận giấy chứng nhận'}</h2>
             <div className="grid">
               <label>
                 <span className="lbl">Họ và tên</span>
@@ -668,51 +757,119 @@ export default function DatMuaPage({ navigate }) {
             </div>
           </section>
 
-          <section className="card" style={{ padding: '28px' }}>
-            <h2 className="ct">Thông tin xe</h2>
-            <div className="grid">
-              <label>
-                <span className="lbl">Biển số</span>
-                <input
-                  className="in"
-                  type="text"
-                  placeholder="Ví dụ: 59X1-234.56"
-                  value={form.license_plate}
-                  onChange={handleFieldChange('license_plate')}
-                />
-                {fieldErrors.license_plate && <span style={errStyle}>{fieldErrors.license_plate}</span>}
-              </label>
-              <label>
-                <span className="lbl">Loại xe</span>
-                <input className="ro" value={displayVehicleName} readOnly />
-              </label>
-              <label>
-                <span className="lbl">Số khung (không bắt buộc)</span>
-                <input
-                  className="in"
-                  type="text"
-                  placeholder="Nhập nếu xe chưa có biển số"
-                  value={form.chassis_number}
-                  onChange={handleFieldChange('chassis_number')}
-                />
-                {fieldErrors.chassis_number && <span style={errStyle}>{fieldErrors.chassis_number}</span>}
-              </label>
-              <label>
-                <span className="lbl">Số máy (không bắt buộc)</span>
-                <input
-                  className="in"
-                  type="text"
-                  placeholder="Nhập nếu xe chưa có biển số"
-                  value={form.engine_number}
-                  onChange={handleFieldChange('engine_number')}
-                />
-                {fieldErrors.engine_number && <span style={errStyle}>{fieldErrors.engine_number}</span>}
-              </label>
-            </div>
-            <p style={{ margin: '16px 0 0', padding: '12px 16px', borderRadius: '12px', background: '#F5F5F5', fontSize: '15px' }}>
-              Hiệu lực: <strong style={{ color: '#2F2E33' }}>{displayStartText} đến hết {displayEndText}</strong> ({displayYears} năm)
-            </p>
-          </section>
+          {!isTravel ? (
+            <section className="card" style={{ padding: '28px' }}>
+              <h2 className="ct">Thông tin xe</h2>
+              <div className="grid">
+                <label>
+                  <span className="lbl">Biển số</span>
+                  <input
+                    className="in"
+                    type="text"
+                    placeholder="Ví dụ: 59X1-234.56"
+                    value={form.license_plate}
+                    onChange={handleFieldChange('license_plate')}
+                  />
+                  {fieldErrors.license_plate && <span style={errStyle}>{fieldErrors.license_plate}</span>}
+                </label>
+                <label>
+                  <span className="lbl">Loại xe</span>
+                  <input className="ro" value={displayVehicleName} readOnly />
+                </label>
+                <label>
+                  <span className="lbl">Số khung (không bắt buộc)</span>
+                  <input
+                    className="in"
+                    type="text"
+                    placeholder="Nhập nếu xe chưa có biển số"
+                    value={form.chassis_number}
+                    onChange={handleFieldChange('chassis_number')}
+                  />
+                  {fieldErrors.chassis_number && <span style={errStyle}>{fieldErrors.chassis_number}</span>}
+                </label>
+                <label>
+                  <span className="lbl">Số máy (không bắt buộc)</span>
+                  <input
+                    className="in"
+                    type="text"
+                    placeholder="Nhập nếu xe chưa có biển số"
+                    value={form.engine_number}
+                    onChange={handleFieldChange('engine_number')}
+                  />
+                  {fieldErrors.engine_number && <span style={errStyle}>{fieldErrors.engine_number}</span>}
+                </label>
+              </div>
+              <p style={{ margin: '16px 0 0', padding: '12px 16px', borderRadius: '12px', background: '#F5F5F5', fontSize: '15px' }}>
+                Hiệu lực: <strong style={{ color: '#2F2E33' }}>{displayStartText} đến hết {displayEndText}</strong> ({displayYears} năm)
+              </p>
+            </section>
+          ) : (
+            <section className="card" style={{ padding: '28px' }}>
+              <h2 className="ct">Thông tin chuyến đi & người được bảo hiểm</h2>
+              <div className="grid">
+                <label>
+                  <span className="lbl">Điểm đến trong nước</span>
+                  <input
+                    className="in"
+                    type="text"
+                    placeholder="Ví dụ: Đà Lạt, Phú Quốc..."
+                    value={form.destination}
+                    onChange={handleFieldChange('destination')}
+                  />
+                  {fieldErrors.destination && <span style={errStyle}>{fieldErrors.destination}</span>}
+                </label>
+                <label>
+                  <span className="lbl">Gói bảo hiểm</span>
+                  <input className="ro" value={`${displayTravelPkgName} (${displayTravelersCount} người · ${displayTripDays} ngày)`} readOnly />
+                </label>
+              </div>
+              <p style={{ margin: '16px 0 18px', padding: '12px 16px', borderRadius: '12px', background: '#F5F5F5', fontSize: '15px' }}>
+                Thời gian chuyến đi: <strong style={{ color: '#2F2E33' }}>{displayStartText} đến hết {displayEndText}</strong> ({displayTripDays} ngày)
+              </p>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ fontSize: '14px', fontWeight: 700, color: '#2F2E33' }}>
+                  Danh sách người được bảo hiểm ({displayTravelersCount} người)
+                </div>
+                {(form.travelers || []).map((person, idx) => (
+                  <div key={idx} style={{ padding: '14px 16px', borderRadius: '14px', background: '#FAF9F7', border: '1px solid #ECE9E6', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
+                    <label>
+                      <span className="lbl">Người {idx + 1} · Họ và tên *</span>
+                      <input
+                        className="in"
+                        type="text"
+                        placeholder="Nhập họ tên đầy đủ"
+                        value={person.name}
+                        onChange={(e) => handleTravelerChange(idx, 'name', e.target.value)}
+                      />
+                      {fieldErrors[`travelers.${idx}.name`] && (
+                        <span style={errStyle}>{fieldErrors[`travelers.${idx}.name`]}</span>
+                      )}
+                    </label>
+                    <label>
+                      <span className="lbl">CCCD / Hộ chiếu</span>
+                      <input
+                        className="in"
+                        type="text"
+                        placeholder="Không bắt buộc"
+                        value={person.id_number}
+                        onChange={(e) => handleTravelerChange(idx, 'id_number', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span className="lbl">Ngày sinh</span>
+                      <input
+                        className="in"
+                        type="date"
+                        value={person.dob}
+                        onChange={(e) => handleTravelerChange(idx, 'dob', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           <section className="card" style={{ padding: '28px' }}>
             <h2 className="ct">Phương thức thanh toán</h2>
@@ -772,8 +929,8 @@ export default function DatMuaPage({ navigate }) {
               />
               <span style={{ fontSize: '15px' }}>
                 Tôi đã đọc và đồng ý với{' '}
-                <a href={rulesPdfUrl} target="_blank" rel="noreferrer">
-                  Quy tắc bảo hiểm ({company.policy_rules_version || 'QT-XM-2027.1'})
+                <a href={activeRulesPdfUrl} target="_blank" rel="noreferrer">
+                  Quy tắc bảo hiểm ({isTravel ? 'QT-DL-2027.1' : company.policy_rules_version || 'QT-XM-2027.1'})
                 </a>{' '}
                 và <a href="#">Chính sách xử lý dữ liệu cá nhân</a>. Thông tin đã khai là đúng.
               </span>
@@ -793,9 +950,13 @@ export default function DatMuaPage({ navigate }) {
             {createdOrder ? createdOrder.order_code : quoteInfo?.quote_code ? `Báo giá ${quoteInfo.quote_code}` : 'Đơn mới · sẽ cấp mã khi xác nhận'}
           </p>
           <div style={{ padding: '14px 16px', borderRadius: '14px', background: '#FFF6F0', marginBottom: '8px' }}>
-            <strong style={{ color: '#2F2E33', display: 'block' }}>Bảo hiểm TNDS chủ xe máy</strong>
+            <strong style={{ color: '#2F2E33', display: 'block' }}>
+              {isTravel ? `Bảo hiểm du lịch trong nước · ${displayTravelPkgName}` : 'Bảo hiểm TNDS chủ xe máy'}
+            </strong>
             <span style={{ fontSize: '14px' }}>
-              {(form.license_plate.trim() || 'Chưa cấp biển số')} · {displayYears} năm · từ {displayStartText}
+              {isTravel
+                ? `${form.destination.trim() || 'Trong nước'} · ${displayTravelersCount} người · ${displayTripDays} ngày · từ ${displayStartText}`
+                : `${form.license_plate.trim() || 'Chưa cấp biển số'} · ${displayYears} năm · từ ${displayStartText}`}
             </span>
           </div>
           <div className="row">
@@ -834,7 +995,7 @@ export default function DatMuaPage({ navigate }) {
           >
             {submitting ? 'Đang chuyển sang cổng thanh toán...' : `Thanh toán qua ${PAYMENT_METHODS[selectedPay].label}`}
           </button>
-          <a href="/TinhPhi" style={{ display: 'block', textAlign: 'center', marginTop: '14px', fontSize: '15px', fontWeight: 600, textDecoration: 'none' }}>
+          <a href={isTravel ? '/TinhPhi?product=travel' : '/TinhPhi'} style={{ display: 'block', textAlign: 'center', marginTop: '14px', fontSize: '15px', fontWeight: 600, textDecoration: 'none' }}>
             Quay lại sửa thông tin
           </a>
           <p style={{ margin: '20px 0 0', paddingTop: '16px', borderTop: '1px solid #ECE9E6', fontSize: '13px', color: '#6B6B6B', display: 'flex', gap: '8px' }}>

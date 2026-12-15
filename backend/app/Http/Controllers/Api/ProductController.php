@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\CompanySetting;
+use App\Models\TravelPackage;
 use App\Models\VehicleType;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
@@ -103,5 +104,75 @@ class ProductController extends Controller
         $filename = $setting->policy_rules_version.'.pdf';
 
         return $pdf->stream($filename);
+    }
+
+    public function travel(): JsonResponse
+    {
+        $packages = TravelPackage::query()
+            ->active()
+            ->get()
+            ->map(fn (TravelPackage $pkg) => [
+                'id' => $pkg->id,
+                'code' => $pkg->code,
+                'name' => $pkg->name,
+                'note' => $pkg->note,
+                'daily_price' => (int) $pkg->daily_price,
+                'accident_limit' => $pkg->accident_limit,
+                'medical_limit' => $pkg->medical_limit,
+                'delay_limit' => $pkg->delay_limit,
+                'sort_order' => (int) $pkg->sort_order,
+            ])
+            ->values();
+
+        $minDailyPrice = $packages->min('daily_price') ?? 10000;
+
+        return response()->json([
+            'product' => [
+                'code' => 'DL-TN',
+                'badge' => 'Bảo hiểm tự nguyện · Không chịu thuế GTGT',
+                'name' => 'Bảo hiểm du lịch trong nước',
+                'short_name' => 'Bảo hiểm du lịch trong nước',
+                'summary' => 'Chi trả chi phí y tế và tai nạn trong chuyến đi. Mua một lần cho cả nhóm (tối đa 10 người, 30 ngày).',
+                'vat_rate' => 0,
+                'min_daily_price' => (int) $minDailyPrice,
+                'min_days' => 1,
+                'max_days' => 30,
+                'min_travelers' => 1,
+                'max_travelers' => 10,
+                'policy_rules_version' => 'QT-DL-2027.1',
+                'rules_pdf_url' => url('/api/products/travel/rules-pdf'),
+                'benefits' => [
+                    [
+                        'label' => 'Tai nạn cá nhân',
+                        'value' => 'Đến 100 triệu đồng',
+                        'note' => 'tối đa cho mỗi người được bảo hiểm (Gói Nâng cao)',
+                    ],
+                    [
+                        'label' => 'Chi phí y tế phát sinh',
+                        'value' => 'Đến 50 triệu đồng',
+                        'note' => 'chi phí cấp cứu, nằm viện do tai nạn/ốm đau đột xuất',
+                    ],
+                    [
+                        'label' => 'Hỗ trợ chuyến đi 24/7',
+                        'value' => 'Đến 5 triệu đồng',
+                        'note' => 'hỗ trợ hủy/hoãn chuyến và tư vấn bồi thường nhanh',
+                    ],
+                ],
+            ],
+            'travel_packages' => $packages,
+        ]);
+    }
+
+    public function travelRulesPdf(): Response
+    {
+        $setting = CompanySetting::current();
+        $packages = TravelPackage::query()->active()->get();
+
+        $pdf = Pdf::loadView('pdf.travel-policy-rules', [
+            'setting' => $setting,
+            'packages' => $packages,
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->stream('QT-DL-2027.1.pdf');
     }
 }

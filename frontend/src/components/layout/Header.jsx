@@ -5,7 +5,7 @@ import { useCompany } from '../../context/CompanyContext';
 const NAV_ITEMS = [
   { key: 'home', label: 'Trang chủ', href: '/TrangChu' },
   { key: 'xe', label: 'Bảo hiểm xe máy', href: '/TinhPhi' },
-  { key: 'dulich', label: 'Bảo hiểm du lịch', href: '/TrangChu#san-pham' },
+  { key: 'dulich', label: 'Bảo hiểm du lịch', href: '/TinhPhi?product=travel' },
   { key: 'tracuu', label: 'Tra cứu GCN', href: '/TraCuu' },
   { key: 'taikhoan', label: 'Hợp đồng của tôi', href: '/TaiKhoan' }
 ];

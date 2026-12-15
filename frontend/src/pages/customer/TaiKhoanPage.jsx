@@ -605,7 +605,9 @@ export default function TaiKhoanPage({ navigate }) {
                           <span className="chip" style={{ background: st.bg, color: st.color }}>{st.label}</span>
                         </div>
                         <p style={{ margin: '4px 0 0', fontSize: '15px' }}>
-                          Xe <strong>{order.license_plate}</strong> · {order.vehicle_type_name} ({order.years} năm)
+                          {order.product_type === 'travel'
+                            ? `Du lịch ${order.destination || 'trong nước'} · ${order.travel_package_name || 'Gói du lịch'} (${order.travelers_count || 1} người · ${order.trip_days || 1} ngày)`
+                            : `Xe ${order.license_plate || 'CHƯA CẤP'} · ${order.vehicle_type_name} (${order.years} năm)`}
                         </p>
                         {order.is_payable && minsLeft > 0 && (
                           <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#B8430F', fontWeight: 600 }}>
@@ -627,7 +629,7 @@ export default function TaiKhoanPage({ navigate }) {
 
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                         {order.status === 'paid' && (
-                          <a className="btn-o" href={`/KetQua?orderCode=${encodeURIComponent(order.order_code)}`}>Xem GCN</a>
+                          <a className="btn-o" href={`/KetQua?order=${encodeURIComponent(order.order_code)}`}>Xem GCN</a>
                         )}
                         {order.is_payable && (
                           <button

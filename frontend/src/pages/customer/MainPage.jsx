@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import Header from '../../components/layout/Header';
 import Footer from '../../components/layout/Footer';
-import { getMotorbikeProductApi } from '../../services/productService';
+import { getMotorbikeProductApi, getTravelProductApi } from '../../services/productService';
 
 const DEFAULT_VEHICLE_TYPES = [
   { id: 1, code: 'MOTO_OVER_50CC', name: 'Xe mô tô 2 bánh trên 50 cc', note: 'Phổ biến nhất', annual_price: 60000 },
   { id: 2, code: 'MOTO_UNDER_50CC', name: 'Xe mô tô 2 bánh từ 50 cc trở xuống', note: 'Xe số, xe ga dung tích nhỏ', annual_price: 55000 },
   { id: 3, code: 'ELECTRIC_BIKE', name: 'Xe máy điện', note: 'Xe gắn máy chạy điện', annual_price: 55000 },
   { id: 4, code: 'MOTO_3_WHEEL', name: 'Xe mô tô 3 bánh', note: 'Xe ba bánh có động cơ', annual_price: 290000 }
+];
+
+const DEFAULT_TRAVEL_PACKAGES = [
+  { id: 1, code: 'TRAVEL_BASIC', name: 'Gói Cơ bản', note: 'Tiết kiệm chi phí', daily_price: 10000 },
+  { id: 2, code: 'TRAVEL_PLUS', name: 'Gói Nâng cao', note: 'Quyền lợi y tế & tai nạn cao gấp đôi', daily_price: 20000 }
 ];
 
 const DEFAULT_FAQS = [
@@ -32,13 +37,19 @@ const DEFAULT_FAQS = [
 const formatVnd = (n) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 
 export default function MainPage({ navigate }) {
+  const [quickProduct, setQuickProduct] = useState('motorbike');
   const [vehicleTypes, setVehicleTypes] = useState(DEFAULT_VEHICLE_TYPES);
+  const [travelPackages, setTravelPackages] = useState(DEFAULT_TRAVEL_PACKAGES);
   const [vatRate, setVatRate] = useState(10);
   const [minAnnualTotal, setMinAnnualTotal] = useState(60500);
+  const [minTravelDaily, setMinTravelDaily] = useState(10000);
   const [faqs, setFaqs] = useState(DEFAULT_FAQS);
 
   const [selectedTypeId, setSelectedTypeId] = useState(DEFAULT_VEHICLE_TYPES[0].id);
   const [quickYears, setQuickYears] = useState(1);
+  const [selectedTravelId, setSelectedTravelId] = useState(DEFAULT_TRAVEL_PACKAGES[0].id);
+  const [quickTravelers, setQuickTravelers] = useState(2);
+  const [quickDays, setQuickDays] = useState(3);
   const [lookupCode, setLookupCode] = useState('');
 
   useEffect(() => {
@@ -59,6 +70,22 @@ export default function MainPage({ navigate }) {
       .catch(() => {
         // Giu du lieu mac dinh khi backend chua bat
       });
+
+    getTravelProductApi()
+      .then((res) => {
+        if (!mounted) return;
+        if (Array.isArray(res.travel_packages) && res.travel_packages.length > 0) {
+          setTravelPackages(res.travel_packages);
+          setSelectedTravelId(res.travel_packages[0].id);
+        }
+        if (typeof res.product?.min_daily_price === 'number') {
+          setMinTravelDaily(res.product.min_daily_price);
+        }
+      })
+      .catch(() => {
+        // Giu du lieu mac dinh
+      });
+
     return () => {
       mounted = false;
     };
@@ -68,11 +95,33 @@ export default function MainPage({ navigate }) {
   const quickBase = (currentType?.annual_price || 60000) * quickYears;
   const quickTotal = quickBase + Math.round(quickBase * (vatRate / 100));
 
+  const currentTravelPkg = travelPackages.find((p) => p.id === selectedTravelId) || travelPackages[0];
+  const quickTravelTotal = (currentTravelPkg?.daily_price || 10000) * quickTravelers * quickDays;
+
   const handleContinueBuy = (e) => {
     e.preventDefault();
+    if (quickProduct === 'travel') {
+      sessionStorage.setItem(
+        'quote_draft',
+        JSON.stringify({
+          product_type: 'travel',
+          travel_package_id: currentTravelPkg?.id,
+          travelers_count: quickTravelers,
+          trip_days: quickDays
+        })
+      );
+      if (navigate) {
+        navigate('/TinhPhi?product=travel');
+      } else {
+        window.location.href = '/TinhPhi?product=travel';
+      }
+      return;
+    }
+
     sessionStorage.setItem(
       'quote_draft',
       JSON.stringify({
+        product_type: 'motorbike',
         vehicle_type_id: currentType?.id,
         years: quickYears
       })
@@ -141,44 +190,116 @@ export default function MainPage({ navigate }) {
             <form className="card" onSubmit={handleContinueBuy} style={{ padding: '28px', border: 0, boxShadow: '0 16px 40px rgba(120, 40, 0, 0.18)', display: 'flex', flexDirection: 'column', gap: '18px' }}>
               <h2 style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '20px', fontWeight: 700, color: '#2F2E33', margin: 0 }}>Tính phí nhanh</h2>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button className="seg-on" type="button">Xe máy</button>
-                <button className="seg" type="button">Du lịch trong nước</button>
-              </div>
-              <label>
-                <span className="lbl">Loại xe</span>
-                <select
-                  className="in"
-                  value={currentType?.id ?? ''}
-                  onChange={(e) => setSelectedTypeId(Number(e.target.value))}
+                <button
+                  className={quickProduct === 'motorbike' ? 'seg-on' : 'seg'}
+                  type="button"
+                  onClick={() => setQuickProduct('motorbike')}
                 >
-                  {vehicleTypes.map((vt) => (
-                    <option key={vt.id} value={vt.id}>{vt.name}</option>
-                  ))}
-                </select>
-              </label>
-              <div>
-                <span className="lbl">Thời hạn</span>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  {[1, 2, 3].map((n) => (
-                    <button
-                      key={n}
-                      className={quickYears === n ? 'seg-on' : 'seg'}
-                      type="button"
-                      onClick={() => setQuickYears(n)}
+                  Xe máy
+                </button>
+                <button
+                  className={quickProduct === 'travel' ? 'seg-on' : 'seg'}
+                  type="button"
+                  onClick={() => setQuickProduct('travel')}
+                >
+                  Du lịch trong nước
+                </button>
+              </div>
+
+              {quickProduct === 'motorbike' ? (
+                <>
+                  <label>
+                    <span className="lbl">Loại xe</span>
+                    <select
+                      className="in"
+                      value={currentType?.id ?? ''}
+                      onChange={(e) => setSelectedTypeId(Number(e.target.value))}
                     >
-                      {n} năm
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div style={{ background: '#FFF6F0', borderRadius: '14px', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap' }}>
-                <span style={{ color: '#3F3E43', fontWeight: 500 }}>Phí bảo hiểm</span>
-                <span>
-                  <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '28px', color: '#2F2E33' }}>{formatVnd(quickTotal)}</strong>
-                  <span style={{ fontSize: '14px', color: '#6B6B6B' }}> /{quickYears === 1 ? 'năm' : `${quickYears} năm`}, đã gồm VAT</span>
-                </span>
-              </div>
-              <a className="btn" href="/TinhPhi" onClick={handleContinueBuy} style={{ width: '100%' }}>Tiếp tục mua</a>
+                      {vehicleTypes.map((vt) => (
+                        <option key={vt.id} value={vt.id}>{vt.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div>
+                    <span className="lbl">Thời hạn</span>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      {[1, 2, 3].map((n) => (
+                        <button
+                          key={n}
+                          className={quickYears === n ? 'seg-on' : 'seg'}
+                          type="button"
+                          onClick={() => setQuickYears(n)}
+                        >
+                          {n} năm
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div style={{ background: '#FFF6F0', borderRadius: '14px', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap' }}>
+                    <span style={{ color: '#3F3E43', fontWeight: 500 }}>Phí bảo hiểm</span>
+                    <span>
+                      <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '28px', color: '#2F2E33' }}>{formatVnd(quickTotal)}</strong>
+                      <span style={{ fontSize: '14px', color: '#6B6B6B' }}> /{quickYears === 1 ? 'năm' : `${quickYears} năm`}, đã gồm VAT</span>
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label>
+                    <span className="lbl">Gói bảo hiểm</span>
+                    <select
+                      className="in"
+                      value={currentTravelPkg?.id ?? ''}
+                      onChange={(e) => setSelectedTravelId(Number(e.target.value))}
+                    >
+                      {travelPackages.map((pkg) => (
+                        <option key={pkg.id} value={pkg.id}>
+                          {pkg.name} ({formatVnd(pkg.daily_price)}/người/ngày)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <label>
+                      <span className="lbl">Số người (1–10)</span>
+                      <input
+                        className="in"
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={quickTravelers}
+                        onChange={(e) => setQuickTravelers(Math.min(10, Math.max(1, Number(e.target.value) || 1)))}
+                      />
+                    </label>
+                    <label>
+                      <span className="lbl">Số ngày (1–30)</span>
+                      <input
+                        className="in"
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={quickDays}
+                        onChange={(e) => setQuickDays(Math.min(30, Math.max(1, Number(e.target.value) || 1)))}
+                      />
+                    </label>
+                  </div>
+                  <div style={{ background: '#FFF6F0', borderRadius: '14px', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap' }}>
+                    <span style={{ color: '#3F3E43', fontWeight: 500 }}>Phí bảo hiểm</span>
+                    <span>
+                      <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '28px', color: '#2F2E33' }}>{formatVnd(quickTravelTotal)}</strong>
+                      <span style={{ fontSize: '14px', color: '#6B6B6B' }}> /{quickTravelers} người · {quickDays} ngày (0% VAT)</span>
+                    </span>
+                  </div>
+                </>
+              )}
+              <a
+                className="btn"
+                href={quickProduct === 'travel' ? '/TinhPhi?product=travel' : '/TinhPhi'}
+                onClick={handleContinueBuy}
+                style={{ width: '100%' }}
+              >
+                Tiếp tục mua
+              </a>
             </form>
           </div>
         </div>
@@ -237,8 +358,8 @@ export default function MainPage({ navigate }) {
               <li>Không chịu thuế GTGT</li>
             </ul>
             <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid #ECE9E6', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span>Từ <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '22px', color: '#2F2E33' }}>10.000 đ</strong>/người/ngày</span>
-              <a className="btn" href="/TinhPhi">Tính phí</a>
+              <span>Từ <strong style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '22px', color: '#2F2E33' }}>{formatVnd(minTravelDaily)}</strong>/người/ngày</span>
+              <a className="btn" href="/TinhPhi?product=travel">Tính phí</a>
             </div>
           </article>
         </div>
