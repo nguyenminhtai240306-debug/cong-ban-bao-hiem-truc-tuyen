@@ -15,3 +15,9 @@ export async function getMyOrdersApi(status = '') {
   const { data } = await api.get('/my/orders', { params });
   return data;
 }
+
+export async function getMyContractsApi(validity = '') {
+  const params = validity ? { validity } : {};
+  const { data } = await api.get('/my/contracts', { params });
+  return data;
+}

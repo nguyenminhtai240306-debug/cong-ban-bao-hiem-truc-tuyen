@@ -23,3 +23,8 @@ export async function resendCertificateEmailApi(certificateNumber) {
   );
   return data;
 }
+
+export async function lookupCertificateApi(params) {
+  const { data } = await api.get('/certificates/lookup', { params });
+  return data.certificate;
+}

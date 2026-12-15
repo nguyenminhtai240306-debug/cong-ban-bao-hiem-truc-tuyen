@@ -10,8 +10,9 @@ import {
   updateProfileApi,
   verifyPhoneOtpApi
 } from '../../services/authService';
-import { getMyOrdersApi } from '../../services/orderService';
+import { getMyContractsApi, getMyOrdersApi } from '../../services/orderService';
 import { initiatePaymentApi } from '../../services/paymentService';
+import { downloadCertificatePdfApi } from '../../services/certificateService';
 
 const VN_PHONE_REGEX = /^(03[2-9]|05[2689]|07[06-9]|08[1-9]|09[0-9])\d{7}$/;
 
@@ -46,56 +47,12 @@ const BIKE_ICON =
 const PLANE_ICON =
   'M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z';
 
-const CONTRACTS = [
-  {
-    icon: BIKE_ICON,
-    title: 'TNDS chủ xe máy',
-    object: 'Xe 59X1-234.56 · mô tô 2 bánh trên 50 cc',
-    gcn: 'ABC-XM-27-000142',
-    period: '15/09/2027 – 14/09/2028',
-    status: 'Còn hiệu lực',
-    statusKey: 'active',
-    renew: false,
-    chipBg: '#E6F4EC',
-    chipColor: '#17663A'
-  },
-  {
-    icon: BIKE_ICON,
-    title: 'TNDS chủ xe máy',
-    object: 'Xe 59X1-678.90 · mô tô 2 bánh trên 50 cc',
-    gcn: 'ABC-XM-26-003318',
-    period: '22/09/2026 – 21/09/2027',
-    status: 'Còn 7 ngày',
-    statusKey: 'active',
-    renew: true,
-    chipBg: '#FFF4DB',
-    chipColor: '#6B4500'
-  },
-  {
-    icon: PLANE_ICON,
-    title: 'Du lịch trong nước · gói Nâng cao',
-    object: 'Đà Lạt · 3 người · 4 ngày',
-    gcn: 'ABC-DL-27-000087',
-    period: '01/10/2027 – 04/10/2027',
-    status: 'Chờ hiệu lực',
-    statusKey: 'upcoming',
-    renew: false,
-    chipBg: '#E7EFFA',
-    chipColor: '#1D4F91'
-  },
-  {
-    icon: PLANE_ICON,
-    title: 'Du lịch trong nước · gói Nâng cao',
-    object: 'Phú Quốc · 2 người · 4 ngày',
-    gcn: 'ABC-DL-27-000012',
-    period: '10/06/2027 – 13/06/2027',
-    status: 'Hết hạn',
-    statusKey: 'expired',
-    renew: false,
-    chipBg: '#EFEDEA',
-    chipColor: '#57555A'
-  }
-];
+const CONTRACT_CHIP_STYLE = {
+  active: { bg: '#E6F4EC', color: '#17663A' },
+  expiring: { bg: '#FFF4DB', color: '#6B4500' },
+  upcoming: { bg: '#E7EFFA', color: '#1D4F91' },
+  expired: { bg: '#EFEDEA', color: '#57555A' }
+};
 
 const ORDER_STATUS_META = {
   pending: { label: 'Chờ thanh toán', bg: '#FFF4DB', color: '#6B4500' },
@@ -120,8 +77,14 @@ export default function TaiKhoanPage({ navigate }) {
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
 
-  // Tab 1: Hop dong filter
+  // Tab 1: Hop dong cua toi (du lieu that tu GET /api/my/contracts)
   const [contractFilter, setContractFilter] = useState('all');
+  const [contracts, setContracts] = useState([]);
+  const [contractCounts, setContractCounts] = useState({ all: 0, active: 0, upcoming: 0, expired: 0 });
+  const [expiringSoonContract, setExpiringSoonContract] = useState(null);
+  const [contractsLoading, setContractsLoading] = useState(false);
+  const [contractsError, setContractsError] = useState('');
+  const [downloadingCert, setDownloadingCert] = useState('');
 
   // Tab 2: Don hang
   const [orders, setOrders] = useState([]);
@@ -191,6 +154,49 @@ export default function TaiKhoanPage({ navigate }) {
     }, 1000);
     return () => clearInterval(id);
   }, [otpCooldown]);
+
+  // Tai danh sach hop dong that khi mo tab Hop dong cua toi hoac doi bo loc
+  useEffect(() => {
+    if (activeTab !== 'contracts') return;
+    let cancelled = false;
+
+    async function loadContracts() {
+      setContractsLoading(true);
+      setContractsError('');
+      try {
+        const res = await getMyContractsApi(contractFilter === 'all' ? '' : contractFilter);
+        if (!cancelled) {
+          setContracts(res.contracts || []);
+          setContractCounts(res.counts || { all: 0, active: 0, upcoming: 0, expired: 0 });
+          setExpiringSoonContract(res.expiring_soon || null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setContractsError(err.response?.data?.message || 'Không thể tải danh sách hợp đồng.');
+        }
+      } finally {
+        if (!cancelled) setContractsLoading(false);
+      }
+    }
+
+    loadContracts();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, contractFilter]);
+
+  const handleDownloadContractPdf = async (certNumber) => {
+    if (!certNumber) return;
+    setDownloadingCert(certNumber);
+    setContractsError('');
+    try {
+      await downloadCertificatePdfApi(certNumber);
+    } catch (err) {
+      setContractsError(err.response?.data?.message || 'Không thể tải file PDF giấy chứng nhận.');
+    } finally {
+      setDownloadingCert('');
+    }
+  };
 
   // Tai danh sach don hang khi mo tab Don hang hoac doi bo loc
   useEffect(() => {
@@ -454,9 +460,6 @@ export default function TaiKhoanPage({ navigate }) {
     }
   };
 
-  const filteredContracts =
-    contractFilter === 'all' ? CONTRACTS : CONTRACTS.filter((c) => c.statusKey === contractFilter);
-
   const navItemStyle = (tabKey) =>
     activeTab === tabKey
       ? { background: '#FFF1E9', color: '#B8430F', fontWeight: 700 }
@@ -505,61 +508,106 @@ export default function TaiKhoanPage({ navigate }) {
                 Hợp đồng của tôi
               </h1>
 
-              <section style={{ display: 'flex', flexWrap: 'wrap', gap: '16px 24px', alignItems: 'center', padding: '22px 24px', borderRadius: '18px', background: '#FFF1E9', border: '1.5px solid #F6C9B3' }}>
-                <span style={{ flex: 'none', width: '48px', height: '48px', borderRadius: '14px', background: '#F4763F', color: '#2F2E33', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
-                    <path d="M21 3v5h-5" />
-                  </svg>
-                </span>
-                <div style={{ flex: '1 1 320px' }}>
-                  <h2 style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '17px', fontWeight: 700, color: '#2F2E33', margin: 0 }}>
-                    Bảo hiểm xe 59X1-678.90 hết hạn sau 7 ngày
-                  </h2>
-                  <p style={{ margin: '2px 0 0', fontSize: '15px' }}>
-                    Hết hạn ngày 21/09/2027. Tái tục giữ nguyên thông tin xe, phí theo biểu phí hiện hành: <strong style={{ color: '#2F2E33' }}>66.000 đ/năm</strong>.
-                  </p>
-                </div>
-                <a className="btn" href="/DatMua">Tái tục một chạm</a>
-              </section>
-
-              <div role="group" aria-label="Lọc theo trạng thái" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                <button type="button" style={filterBtnStyle(contractFilter === 'all')} onClick={() => setContractFilter('all')}>Tất cả (4)</button>
-                <button type="button" style={filterBtnStyle(contractFilter === 'active')} onClick={() => setContractFilter('active')}>Còn hiệu lực (2)</button>
-                <button type="button" style={filterBtnStyle(contractFilter === 'upcoming')} onClick={() => setContractFilter('upcoming')}>Chờ hiệu lực (1)</button>
-                <button type="button" style={filterBtnStyle(contractFilter === 'expired')} onClick={() => setContractFilter('expired')}>Hết hạn (1)</button>
-              </div>
-
-              {filteredContracts.map((c) => (
-                <article key={c.gcn} className="card" style={{ padding: '22px 24px', display: 'flex', flexWrap: 'wrap', gap: '16px 24px', alignItems: 'center' }}>
-                  <span style={{ flex: 'none', width: '52px', height: '52px', borderRadius: '14px', background: '#FFF1E9', color: '#B8430F', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d={c.icon} />
+              {expiringSoonContract && (
+                <section style={{ display: 'flex', flexWrap: 'wrap', gap: '16px 24px', alignItems: 'center', padding: '22px 24px', borderRadius: '18px', background: '#FFF1E9', border: '1.5px solid #F6C9B3' }}>
+                  <span style={{ flex: 'none', width: '48px', height: '48px', borderRadius: '14px', background: '#F4763F', color: '#2F2E33', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+                      <path d="M21 3v5h-5" />
                     </svg>
                   </span>
-                  <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 12px', alignItems: 'center' }}>
-                      <h2 style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '17px', fontWeight: 700, color: '#2F2E33', margin: 0 }}>{c.title}</h2>
-                      <span className="chip" style={{ background: c.chipBg, color: c.chipColor }}>{c.status}</span>
-                    </div>
-                    <p style={{ margin: '2px 0 0', fontSize: '15px' }}>{c.object}</p>
+                  <div style={{ flex: '1 1 320px' }}>
+                    <h2 style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '17px', fontWeight: 700, color: '#2F2E33', margin: 0 }}>
+                      {expiringSoonContract.title} ({expiringSoonContract.certificate_number}) sắp hết hạn
+                    </h2>
+                    <p style={{ margin: '2px 0 0', fontSize: '15px' }}>
+                      Hết hạn ngày {expiringSoonContract.end_date_formatted} ({expiringSoonContract.validity_label}). Bạn có thể mua nối tiếp theo biểu phí hiện hành.
+                    </p>
                   </div>
-                  <dl style={{ flex: '1 1 300px', margin: 0, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 20px' }}>
-                    <div>
-                      <dt className="k">Số GCN</dt>
-                      <dd className="v">{c.gcn}</dd>
-                    </div>
-                    <div>
-                      <dt className="k">Hiệu lực</dt>
-                      <dd className="v">{c.period}</dd>
-                    </div>
-                  </dl>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-                    <a className="btn-o" href="/KetQua">Tải GCN</a>
-                    {c.renew && <a className="btn" href="/DatMua">Tái tục</a>}
-                  </div>
-                </article>
-              ))}
+                  <a
+                    className="btn"
+                    href={expiringSoonContract.product_type === 'travel' ? '/TinhPhi?product=travel' : '/TinhPhi'}
+                  >
+                    Mua tái tục
+                  </a>
+                </section>
+              )}
+
+              <div role="group" aria-label="Lọc theo trạng thái" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <button type="button" style={filterBtnStyle(contractFilter === 'all')} onClick={() => setContractFilter('all')}>Tất cả ({contractCounts.all})</button>
+                <button type="button" style={filterBtnStyle(contractFilter === 'active')} onClick={() => setContractFilter('active')}>Còn hiệu lực ({contractCounts.active})</button>
+                <button type="button" style={filterBtnStyle(contractFilter === 'upcoming')} onClick={() => setContractFilter('upcoming')}>Chờ hiệu lực ({contractCounts.upcoming})</button>
+                <button type="button" style={filterBtnStyle(contractFilter === 'expired')} onClick={() => setContractFilter('expired')}>Hết hạn ({contractCounts.expired})</button>
+              </div>
+
+              {contractsError && <div className="tk-banner-err">{contractsError}</div>}
+
+              {contractsLoading ? (
+                <div className="card" style={{ padding: '28px', textAlign: 'center', color: '#6B6B6B' }}>
+                  Đang tải danh sách hợp đồng...
+                </div>
+              ) : contracts.length === 0 ? (
+                <div className="card" style={{ padding: '32px 24px', textAlign: 'center' }}>
+                  <p style={{ margin: '0 0 8px', color: '#2F2E33', fontWeight: 600 }}>
+                    {contractFilter === 'all'
+                      ? 'Bạn chưa có hợp đồng nào được cấp Giấy chứng nhận.'
+                      : 'Không có hợp đồng nào ở trạng thái này.'}
+                  </p>
+                  <p style={{ margin: '0 0 18px', fontSize: '14px', color: '#6B6B6B' }}>
+                    Hợp đồng sẽ tự động xuất hiện tại đây sau khi đơn hàng thanh toán thành công và được cấp Số GCN.
+                  </p>
+                  <a className="btn" href="/TinhPhi">Tính phí & mua bảo hiểm ngay</a>
+                </div>
+              ) : (
+                contracts.map((c) => {
+                  const chipStyle = c.expiring_soon
+                    ? CONTRACT_CHIP_STYLE.expiring
+                    : CONTRACT_CHIP_STYLE[c.validity_key] || CONTRACT_CHIP_STYLE.active;
+                  const iconPath = c.product_type === 'travel' ? PLANE_ICON : BIKE_ICON;
+                  return (
+                    <article key={c.certificate_number} className="card" style={{ padding: '22px 24px', display: 'flex', flexWrap: 'wrap', gap: '16px 24px', alignItems: 'center' }}>
+                      <span style={{ flex: 'none', width: '52px', height: '52px', borderRadius: '14px', background: '#FFF1E9', color: '#B8430F', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d={iconPath} />
+                        </svg>
+                      </span>
+                      <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 12px', alignItems: 'center' }}>
+                          <h2 style={{ fontFamily: 'Montserrat, Arial, sans-serif', fontSize: '17px', fontWeight: 700, color: '#2F2E33', margin: 0 }}>{c.title}</h2>
+                          <span className="chip" style={{ background: chipStyle.bg, color: chipStyle.color }}>{c.validity_label}</span>
+                        </div>
+                        <p style={{ margin: '2px 0 0', fontSize: '15px' }}>{c.object_summary}</p>
+                      </div>
+                      <dl style={{ flex: '1 1 300px', margin: 0, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 20px' }}>
+                        <div>
+                          <dt className="k">Số GCN</dt>
+                          <dd className="v">{c.certificate_number}</dd>
+                        </div>
+                        <div>
+                          <dt className="k">Hiệu lực</dt>
+                          <dd className="v">{c.period}</dd>
+                        </div>
+                      </dl>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                        <button
+                          type="button"
+                          className="btn-o"
+                          disabled={downloadingCert === c.certificate_number}
+                          onClick={() => handleDownloadContractPdf(c.certificate_number)}
+                        >
+                          {downloadingCert === c.certificate_number ? 'Đang tải...' : 'Tải GCN (PDF)'}
+                        </button>
+                        <a className="btn-o" href={`/KetQua?order=${encodeURIComponent(c.order_code)}`} style={{ borderColor: '#D6D3CF', color: '#3F3E43' }}>
+                          Xem QR
+                        </a>
+                        {c.expiring_soon && (
+                          <a className="btn" href={c.product_type === 'travel' ? '/TinhPhi?product=travel' : '/TinhPhi'}>Tái tục</a>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })
+              )}
             </>
           )}
 
