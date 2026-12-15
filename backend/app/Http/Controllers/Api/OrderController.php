@@ -308,6 +308,96 @@ class OrderController extends Controller
         ]);
     }
 
+    /**
+     * CN7: Danh sach Hop dong cua toi (chi cac don da thanh toan & da duoc cap GCN cua chinh chu).
+     */
+    public function myContracts(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $today = now()->startOfDay();
+
+        $paidOrders = Order::query()
+            ->with(['certificate', 'vehicleType', 'travelPackage'])
+            ->where('user_id', $user->id)
+            ->where('status', Order::STATUS_PAID)
+            ->whereHas('certificate')
+            ->latest('paid_at')
+            ->latest('id')
+            ->get();
+
+        $contracts = $paidOrders->map(function (Order $order) use ($today) {
+            $cert = $order->certificate;
+            $rawValidity = $cert->validityStatus($today);
+            $validityKey = match ($rawValidity) {
+                'active' => 'active',
+                'pending_effective' => 'upcoming',
+                default => 'expired',
+            };
+
+            $daysRemaining = $validityKey === 'active'
+                ? max(0, (int) $today->diffInDays($order->end_date->copy()->startOfDay(), false))
+                : null;
+
+            $expiringSoon = $validityKey === 'active' && $daysRemaining !== null && $daysRemaining <= 30;
+
+            $validityLabel = match ($validityKey) {
+                'active' => $expiringSoon
+                    ? ($daysRemaining === 0 ? 'Hết hạn hôm nay' : "Còn {$daysRemaining} ngày")
+                    : 'Còn hiệu lực',
+                'upcoming' => 'Chờ hiệu lực',
+                default => 'Hết hạn',
+            };
+
+            $isTravel = $order->isTravel();
+
+            return [
+                'order_code' => $order->order_code,
+                'certificate_number' => $cert->certificate_number,
+                'product_type' => $order->product_type ?? Order::PRODUCT_MOTORBIKE,
+                'title' => $isTravel
+                    ? 'Du lịch trong nước · '.($order->travel_package_name ?: 'Gói du lịch')
+                    : 'TNDS chủ xe máy',
+                'object_summary' => $isTravel
+                    ? ($order->destination ?: 'Trong nước')." · {$order->travelers_count} người · {$order->trip_days} ngày"
+                    : 'Xe '.($order->license_plate ?: 'CHƯA CẤP').' · '.$order->vehicle_type_name,
+                'license_plate' => $order->license_plate,
+                'destination' => $order->destination,
+                'start_date_formatted' => $order->start_date->format('d/m/Y'),
+                'end_date_formatted' => $order->end_date->format('d/m/Y'),
+                'period' => $order->start_date->format('d/m/Y').' – '.$order->end_date->format('d/m/Y'),
+                'total_amount' => (int) $order->total_amount,
+                'validity_key' => $validityKey,
+                'validity_label' => $validityLabel,
+                'days_remaining' => $daysRemaining,
+                'expiring_soon' => $expiringSoon,
+                'issued_at_formatted' => $cert->issued_at->format('H:i, d/m/Y'),
+            ];
+        });
+
+        $counts = [
+            'all' => $contracts->count(),
+            'active' => $contracts->where('validity_key', 'active')->count(),
+            'upcoming' => $contracts->where('validity_key', 'upcoming')->count(),
+            'expired' => $contracts->where('validity_key', 'expired')->count(),
+        ];
+
+        $filter = $request->query('validity');
+        $filtered = in_array($filter, ['active', 'upcoming', 'expired'], true)
+            ? $contracts->where('validity_key', $filter)->values()
+            : $contracts->values();
+
+        $expiringSoonContract = $contracts
+            ->where('expiring_soon', true)
+            ->sortBy('days_remaining')
+            ->first();
+
+        return response()->json([
+            'counts' => $counts,
+            'expiring_soon' => $expiringSoonContract,
+            'contracts' => $filtered,
+        ]);
+    }
+
     private function generateOrderCode(): string
     {
         $prefix = 'DH-'.now()->format('ymd').'-';

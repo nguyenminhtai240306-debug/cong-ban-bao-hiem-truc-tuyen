@@ -37,6 +37,9 @@ Route::get('/products/travel/rules-pdf', [ProductController::class, 'travelRules
 Route::post('/quotes', [QuoteController::class, 'store']);
 Route::get('/quotes/{quoteCode}', [QuoteController::class, 'show']);
 
+// CN6: Tra cuu GCN cong khai (che PII, gioi han 10 lan/gio theo IP)
+Route::get('/certificates/lookup', [CertificateController::class, 'lookup'])->middleware('throttle:10,60');
+
 // CN3: Dang ky & dang nhap
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
@@ -80,6 +83,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/notification-settings', [ProfileController::class, 'notificationSettings']);
             Route::put('/notification-settings', [ProfileController::class, 'updateNotificationSettings']);
             Route::get('/orders', [OrderController::class, 'myOrders']);
+            Route::get('/contracts', [OrderController::class, 'myContracts']);
         });
     });
 
