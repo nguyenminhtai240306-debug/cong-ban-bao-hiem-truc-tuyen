@@ -3,6 +3,15 @@ services:
     build: ./backend
     volumes:
       - "./backend:/var/www"
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: baohiem
+      DB_USERNAME: root
+      DB_PASSWORD: secret
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
     depends_on:
       mysql:
         condition: service_healthy
@@ -22,6 +31,15 @@ services:
     command: php artisan queue:work --tries=3
     volumes:
       - "./backend:/var/www"
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: baohiem
+      DB_USERNAME: root
+      DB_PASSWORD: secret
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
     depends_on:
       mysql:
         condition: service_healthy
@@ -33,6 +51,15 @@ services:
     command: php artisan schedule:work
     volumes:
       - "./backend:/var/www"
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: baohiem
+      DB_USERNAME: root
+      DB_PASSWORD: secret
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
     depends_on:
       mysql:
         condition: service_healthy

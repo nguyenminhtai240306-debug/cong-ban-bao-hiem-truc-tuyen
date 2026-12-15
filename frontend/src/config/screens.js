@@ -4,6 +4,7 @@ export const SCREEN_ORDER = [
   'TrangChu',
   'TinhPhi',
   'DatMua',
+  'ThanhToanGia',
   'KetQua',
   'TraCuu',
   'TaiKhoan',
@@ -45,6 +46,15 @@ export const SCREEN_META = {
     ext: false,
     access: 'auth',
     desc: 'Thông tin chủ xe, chọn cách thanh toán, đồng ý quy tắc'
+  },
+  ThanhToanGia: {
+    title: 'Cổng thanh toán MoMo (thử)',
+    code: 'PAY',
+    label: 'Thanh toán giả lập',
+    group: 'kh',
+    ext: false,
+    access: 'auth',
+    desc: 'Trang giả lập cổng thanh toán MoMo (chế độ PAYMENT_DRIVER=fake)'
   },
   KetQua: {
     title: 'Thanh toán thành công',

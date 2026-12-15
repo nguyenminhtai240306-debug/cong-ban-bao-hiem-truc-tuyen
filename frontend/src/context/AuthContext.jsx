@@ -61,6 +61,10 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const updateUserState = useCallback((nextUser) => {
+    setUser((prev) => (nextUser ? { ...(prev || {}), ...nextUser } : null));
+  }, []);
+
   const value = {
     user,
     loading,
@@ -69,7 +73,8 @@ export function AuthProvider({ children }) {
     login,
     register,
     logout,
-    refreshUser: loadUser
+    refreshUser: loadUser,
+    updateUserState
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

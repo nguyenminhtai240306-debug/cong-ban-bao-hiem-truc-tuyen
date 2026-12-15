@@ -5,17 +5,36 @@ import { useCompany } from '../../context/CompanyContext';
 const NAV_ITEMS = [
   { key: 'home', label: 'Trang chủ', href: '/TrangChu' },
   { key: 'xe', label: 'Bảo hiểm xe máy', href: '/TinhPhi' },
-  { key: 'dulich', label: 'Bảo hiểm du lịch', href: '/TrangChu#san-pham' },
+  { key: 'dulich', label: 'Bảo hiểm du lịch', href: '/TinhPhi?product=travel' },
   { key: 'tracuu', label: 'Tra cứu GCN', href: '/TraCuu' },
   { key: 'taikhoan', label: 'Hợp đồng của tôi', href: '/TaiKhoan' }
 ];
 
-export default function Header({ active = 'home' }) {
+export default function Header({ active = 'home', locked = false }) {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { company } = useCompany();
 
+  const blockIfLocked = (e) => {
+    if (locked) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  const lockedProps = locked
+    ? {
+        onClick: blockIfLocked,
+        'aria-disabled': 'true',
+        'data-nav-locked': 'true',
+        title: 'Đang trong quá trình thanh toán — vui lòng hoàn tất hoặc hủy giao dịch trước'
+      }
+    : {};
+
+  const lockedStyle = locked ? { opacity: 0.5, cursor: 'not-allowed' } : {};
+
   const handleLogout = async (e) => {
     e.preventDefault();
+    if (locked) return;
     await logout();
     window.history.pushState(null, '', '/TrangChu');
     window.dispatchEvent(new PopStateEvent('popstate'));
@@ -35,24 +54,24 @@ export default function Header({ active = 'home' }) {
             <span style={{ color: '#6B6B6B' }}>Bản thử nghiệm: không thu tiền thật</span>
           </div>
           <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-            <a href="/TraCuu" style={{ color: '#3F3E43', textDecoration: 'none', fontWeight: 500 }}>Tra cứu GCN</a>
+            <a href="/TraCuu" {...lockedProps} style={{ color: '#3F3E43', textDecoration: 'none', fontWeight: 500, ...lockedStyle }}>Tra cứu GCN</a>
             {isAuthenticated ? (
               <>
                 {isAdmin && (
-                  <a href="/AdminDashboard" style={{ color: '#B8430F', textDecoration: 'none', fontWeight: 600 }}>Quản trị</a>
+                  <a href="/AdminDashboard" {...lockedProps} style={{ color: '#B8430F', textDecoration: 'none', fontWeight: 600, ...lockedStyle }}>Quản trị</a>
                 )}
-                <a href="/TaiKhoan" style={{ color: '#2F2E33', textDecoration: 'none', fontWeight: 600 }}>{user.name}</a>
-                <a href="/TrangChu" onClick={handleLogout} style={{ color: '#3F3E43', textDecoration: 'none', fontWeight: 500 }}>Đăng xuất</a>
+                <a href="/TaiKhoan" {...lockedProps} style={{ color: '#2F2E33', textDecoration: 'none', fontWeight: 600, ...lockedStyle }}>{user.name}</a>
+                <a href="/TrangChu" {...lockedProps} onClick={handleLogout} style={{ color: '#3F3E43', textDecoration: 'none', fontWeight: 500, ...lockedStyle }}>Đăng xuất</a>
               </>
             ) : (
-              <a href="/DangNhap" style={{ color: '#3F3E43', textDecoration: 'none', fontWeight: 500 }}>Đăng nhập</a>
+              <a href="/DangNhap" {...lockedProps} style={{ color: '#3F3E43', textDecoration: 'none', fontWeight: 500, ...lockedStyle }}>Đăng nhập</a>
             )}
           </div>
         </div>
       </div>
 
       <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '14px 24px', boxSizing: 'border-box', display: 'flex', flexWrap: 'wrap', gap: '12px 32px', alignItems: 'center', justifyContent: 'space-between' }}>
-        <a href="/TrangChu" style={{ display: 'flex', gap: '12px', alignItems: 'center', textDecoration: 'none' }}>
+        <a href="/TrangChu" {...lockedProps} style={{ display: 'flex', gap: '12px', alignItems: 'center', textDecoration: 'none', ...(locked ? { cursor: 'not-allowed' } : {}) }}>
           <span style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#F4763F', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -72,6 +91,7 @@ export default function Header({ active = 'home' }) {
               <a
                 key={item.key}
                 href={item.href}
+                {...lockedProps}
                 style={{
                   padding: '10px 14px',
                   borderRadius: '8px',
@@ -79,7 +99,8 @@ export default function Header({ active = 'home' }) {
                   fontSize: '15px',
                   textDecoration: 'none',
                   color: isActive ? '#B8430F' : '#3F3E43',
-                  background: isActive ? '#FFF1E9' : 'transparent'
+                  background: isActive ? '#FFF1E9' : 'transparent',
+                  ...lockedStyle
                 }}
               >
                 {item.label}
@@ -90,6 +111,7 @@ export default function Header({ active = 'home' }) {
 
         <a
           href="/TinhPhi"
+          {...lockedProps}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -100,7 +122,8 @@ export default function Header({ active = 'home' }) {
             color: '#FFFFFF',
             fontWeight: 700,
             fontSize: '15px',
-            textDecoration: 'none'
+            textDecoration: 'none',
+            ...lockedStyle
           }}
         >
           Mua ngay

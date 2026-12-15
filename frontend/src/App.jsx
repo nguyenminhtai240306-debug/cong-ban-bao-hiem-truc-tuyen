@@ -6,6 +6,7 @@ import { useAuth } from './context/AuthContext';
 import MainPage from './pages/customer/MainPage';
 import TinhPhiPage from './pages/customer/TinhPhiPage';
 import DatMuaPage from './pages/customer/DatMuaPage';
+import FakePayPage from './pages/customer/FakePayPage';
 import KetQuaPage from './pages/customer/KetQuaPage';
 import TraCuuPage from './pages/customer/TraCuuPage';
 import TaiKhoanPage from './pages/customer/TaiKhoanPage';
@@ -24,6 +25,7 @@ import AdminBaoCaoPage from './pages/admin/AdminBaoCaoPage';
 import mainCss from './styles/customer/Main.css?raw';
 import tinhPhiCss from './styles/customer/TinhPhi.css?raw';
 import datMuaCss from './styles/customer/DatMua.css?raw';
+import fakePayCss from './styles/customer/FakePay.css?raw';
 import ketQuaCss from './styles/customer/KetQua.css?raw';
 import traCuuCss from './styles/customer/TraCuu.css?raw';
 import taiKhoanCss from './styles/customer/TaiKhoan.css?raw';
@@ -40,6 +42,7 @@ const SCREEN_REGISTRY = {
   TrangChu: { Component: MainPage, css: mainCss },
   TinhPhi: { Component: TinhPhiPage, css: tinhPhiCss },
   DatMua: { Component: DatMuaPage, css: datMuaCss },
+  ThanhToanGia: { Component: FakePayPage, css: fakePayCss },
   KetQua: { Component: KetQuaPage, css: ketQuaCss },
   TraCuu: { Component: TraCuuPage, css: traCuuCss },
   TaiKhoan: { Component: TaiKhoanPage, css: taiKhoanCss },
@@ -141,6 +144,10 @@ export default function App() {
       for (let i = 0; i < path.length; i++) {
         const node = path[i];
         if (node.localName === 'a' && node.hasAttribute && node.hasAttribute('href')) {
+          if (node.getAttribute('data-nav-locked') === 'true') {
+            e.preventDefault();
+            return;
+          }
           const href = node.getAttribute('href');
           if (!href) return;
 

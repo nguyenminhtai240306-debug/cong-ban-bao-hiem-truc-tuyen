@@ -37,12 +37,12 @@ return new class extends Migration
 
             // Xac nhan dong y quy tac bao hiem
             $table->string('policy_rules_version', 50);
-            $table->timestamp('agreed_terms_at');
+            $table->dateTime('agreed_terms_at');
 
             // Trang thai don hang: pending | paid | failed | expired
             $table->string('status', 20)->default('pending')->index();
-            $table->timestamp('expires_at')->index();
-            $table->timestamp('paid_at')->nullable();
+            $table->dateTime('expires_at')->index();
+            $table->dateTime('paid_at')->nullable();
             $table->timestamps();
         });
     }

@@ -3,6 +3,42 @@ import Header from '../../components/layout/Header';
 import Footer from '../../components/layout/Footer';
 import { useAuth } from '../../context/AuthContext';
 
+const VN_PHONE_REGEX = /^(03[2-9]|05[25689]|07[06-9]|08[1-9]|09[0-9])\d{7}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function validateAuthForm(mode, form) {
+  const errors = {};
+  const email = form.email.trim();
+  const password = form.password;
+
+  if (!EMAIL_REGEX.test(email)) {
+    errors.email = 'Địa chỉ email không đúng định dạng.';
+  }
+
+  if (mode === 'login') {
+    if (!password) {
+      errors.password = 'Vui lòng nhập mật khẩu.';
+    }
+    return errors;
+  }
+
+  if (form.name.trim().length < 2) {
+    errors.name = 'Họ và tên cần ít nhất 2 ký tự.';
+  }
+  const phoneClean = form.phone.replace(/[\s.\-]+/g, '').trim();
+  if (phoneClean && !VN_PHONE_REGEX.test(phoneClean)) {
+    errors.phone = 'Số điện thoại không đúng đầu số nhà mạng Việt Nam (10 số).';
+  }
+  if (password.length < 8) {
+    errors.password = 'Mật khẩu phải có ít nhất 8 ký tự.';
+  }
+  if (password !== form.password_confirmation) {
+    errors.password_confirmation = 'Xác nhận mật khẩu không khớp.';
+  }
+
+  return errors;
+}
+
 export default function AuthPage({ initialMode = 'login', navigate }) {
   const { user, isAuthenticated, login, register } = useAuth();
   const [mode, setMode] = useState(initialMode);
@@ -60,9 +96,17 @@ export default function AuthPage({ initialMode = 'login', navigate }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitting(true);
     setFieldErrors({});
     setGeneralError('');
+
+    const clientErrors = validateAuthForm(mode, form);
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors);
+      setGeneralError('Vui lòng kiểm tra lại thông tin đã nhập.');
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
       const signedInUser =
@@ -264,6 +308,7 @@ export default function AuthPage({ initialMode = 'login', navigate }) {
                     onChange={handleChange('password_confirmation')}
                     required
                   />
+                  {fieldErrors.password_confirmation && <span className="err">{fieldErrors.password_confirmation}</span>}
                 </label>
               )}
 

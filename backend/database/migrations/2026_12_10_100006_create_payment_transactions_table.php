@@ -20,7 +20,7 @@ return new class extends Migration
             $table->text('pay_url')->nullable();
             $table->string('result_code', 30)->nullable();
             $table->string('message')->nullable();
-            $table->timestamp('paid_at')->nullable();
+            $table->dateTime('paid_at')->nullable();
             $table->timestamps();
         });
     }

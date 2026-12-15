@@ -137,7 +137,7 @@ class AuthAndRoleTest extends TestCase
         // 3. Quan tri vien (Admin) -> vao duoc ca /api/admin/* va /api/my/*
         $admin = User::query()->create([
             'name' => 'Quản trị viên',
-            'email' => 'admin@baohiem-abc.local',
+            'email' => 'admin@bhabc.com',
             'password' => Hash::make('Admin@123456'),
             'role' => User::ROLE_ADMIN,
         ]);

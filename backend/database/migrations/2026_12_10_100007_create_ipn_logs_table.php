@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('process_status', 40)->index();
             $table->string('note')->nullable();
             $table->json('raw_payload');
-            $table->timestamp('received_at')->useCurrent();
+            $table->dateTime('received_at')->useCurrent();
             $table->timestamps();
         });
     }

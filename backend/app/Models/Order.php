@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends Model
 {
+    public const PRODUCT_MOTORBIKE = 'motorbike';
+    public const PRODUCT_TRAVEL = 'travel';
+
     public const STATUS_PENDING = 'pending';
     public const STATUS_PAID = 'paid';
     public const STATUS_FAILED = 'failed';
@@ -18,9 +21,15 @@ class Order extends Model
         'order_code',
         'user_id',
         'quote_id',
+        'product_type',
         'vehicle_type_id',
+        'travel_package_id',
         'vehicle_type_name',
+        'travel_package_name',
         'years',
+        'trip_days',
+        'travelers_count',
+        'destination',
         'start_date',
         'end_date',
         'unit_price',
@@ -35,6 +44,7 @@ class Order extends Model
         'license_plate',
         'chassis_number',
         'engine_number',
+        'travelers',
         'policy_rules_version',
         'agreed_terms_at',
         'status',
@@ -46,6 +56,8 @@ class Order extends Model
     {
         return [
             'years' => 'integer',
+            'trip_days' => 'integer',
+            'travelers_count' => 'integer',
             'start_date' => 'date',
             'end_date' => 'date',
             'unit_price' => 'integer',
@@ -53,10 +65,16 @@ class Order extends Model
             'vat_rate' => 'float',
             'vat_amount' => 'integer',
             'total_amount' => 'integer',
+            'travelers' => 'array',
             'agreed_terms_at' => 'datetime',
             'expires_at' => 'datetime',
             'paid_at' => 'datetime',
         ];
+    }
+
+    public function isTravel(): bool
+    {
+        return $this->product_type === self::PRODUCT_TRAVEL;
     }
 
     public function isExpired(): bool
@@ -84,6 +102,11 @@ class Order extends Model
     public function vehicleType(): BelongsTo
     {
         return $this->belongsTo(VehicleType::class);
+    }
+
+    public function travelPackage(): BelongsTo
+    {
+        return $this->belongsTo(TravelPackage::class);
     }
 
     public function paymentTransactions(): HasMany

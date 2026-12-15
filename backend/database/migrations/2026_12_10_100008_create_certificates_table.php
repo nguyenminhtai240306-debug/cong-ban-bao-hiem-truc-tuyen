@@ -16,8 +16,8 @@ return new class extends Migration
             // Ma kho doan dung cho duong dan QR (khong dung so GCN tang dan)
             $table->string('lookup_token', 64)->unique();
             $table->string('pdf_path')->nullable();
-            $table->timestamp('issued_at');
-            $table->timestamp('email_sent_at')->nullable();
+            $table->dateTime('issued_at');
+            $table->dateTime('email_sent_at')->nullable();
             $table->unsignedSmallInteger('email_attempts')->default(0);
             $table->timestamps();
         });

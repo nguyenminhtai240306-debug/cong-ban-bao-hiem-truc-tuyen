@@ -33,7 +33,7 @@ Sau đó mở trình duyệt tại `http://localhost:5173`
 | **Khách vãng lai** | *(Không cần đăng nhập)* | — | Xem sản phẩm, tính phí, tra cứu GCN |
 | **Khách hàng 1** | `minhkhoa@example.com` | `Customer@123456` | Có sẵn 1 hợp đồng mẫu `ABC-XM-27-000142` |
 | **Khách hàng 2** | `khachhang2@example.com` | `Customer@123456` | Dùng kiểm tra phân quyền tách biệt hợp đồng |
-| **Quản trị viên** | `admin@baohiem-abc.local` | `Admin@123456` | Truy cập `/admin` quản lý đơn, biểu phí, cấu hình |
+| **Quản trị viên** | `admin@BHABC.com` | `Admin@123456` | Truy cập `/admin` quản lý đơn, biểu phí, cấu hình |
 
 ## Chạy nhanh bằng Docker
 
